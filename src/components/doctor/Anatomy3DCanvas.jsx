@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react'
 import { prepareAtlas } from '../../anatomy-studio/discovery'
 import { defaultVisible } from '../../anatomy-studio/anatomy'
 import { initial } from '../../anatomy-studio/studio'
+import { computeAnatomyHighlights, regionForAtlasPart } from '../../lib/anatomyHighlightMatcher'
 
 // The exact Anatomy Studio renderer from MEDISTORY-PATIENT-BRIEF, vendored unchanged.
 // Loaded on demand so the studio code only downloads when the 3D view is shown.
@@ -143,8 +144,11 @@ class SceneErrorBoundary extends Component {
 export function Anatomy3DCanvas({
   gender = 'neutral',
   activeLayer = 'all',
+  facts = [],
   regionContexts = {},
   selectedRegionId = 'heart',
+  activeSubstructure = null,
+  regionSelectionTick = 0,
   onSelectRegion = null,
   onHoverSubstructure = null,
 }) {
@@ -195,11 +199,17 @@ export function Anatomy3DCanvas({
   }, [sex])
 
   useEffect(() => {
-    if (lastRegionRef.current === selectedRegionId) return
+    if (lastRegionRef.current === selectedRegionId && regionSelectionTick === 0) return
     lastRegionRef.current = selectedRegionId
     setRegionChosen(true)
     setPickedIds(null)
-  }, [selectedRegionId])
+  }, [selectedRegionId, regionSelectionTick])
+
+  useEffect(() => {
+    if (activeSubstructure) {
+      setPickedIds(null)
+    }
+  }, [activeSubstructure])
 
   const partsById = useMemo(() => {
     const map = new Map()
@@ -216,41 +226,44 @@ export function Anatomy3DCanvas({
     return map
   }, [atlas])
 
+  // Real report findings + right-panel / substructure selection -> exact 3D mesh highlights & beacons.
+  const highlights = useMemo(() => {
+    if (!atlas) return { conditionHighlights: undefined, selectedPartIds: [], focusBeacons: [] }
+    const computed = computeAnatomyHighlights({
+      parts: atlas.parts,
+      facts,
+      regionContexts,
+      selectedRegionId,
+      regionChosen,
+      activeSubstructure,
+      pickedIds,
+    })
+    return {
+      conditionHighlights: Object.keys(computed.conditionHighlights).length
+        ? computed.conditionHighlights
+        : undefined,
+      selectedPartIds: computed.selectedPartIds,
+      focusBeacons: computed.focusBeacons,
+    }
+  }, [atlas, facts, regionContexts, selectedRegionId, regionChosen, activeSubstructure, pickedIds])
+
   const state = useMemo(() => {
     const base = studioInitial(sex)
-    const selected =
-      pickedIds && pickedIds.length
-        ? pickedIds
-        : regionChosen && selectedRegionId && regionParts[selectedRegionId]
-          ? regionParts[selectedRegionId]
-          : []
     return {
       ...base,
       visible: visibleForLayer(sex, activeLayer),
-      selected,
+      selected: highlights.selectedPartIds,
       view: view.view,
       reset: view.reset,
     }
-  }, [sex, activeLayer, selectedRegionId, regionChosen, pickedIds, regionParts, view])
-
-  // Real report findings only: regionContexts is computed strictly from verified facts.
-  const conditionHighlights = useMemo(() => {
-    if (!atlas) return undefined
-    const out = {}
-    for (const [regionId, ctx] of Object.entries(regionContexts || {})) {
-      const severity = ctx && ctx.total ? STATUS_SEVERITY[ctx.status] : null
-      if (!severity || !regionParts[regionId]) continue
-      for (const id of regionParts[regionId]) out[id] = severity
-    }
-    return Object.keys(out).length ? out : undefined
-  }, [atlas, regionContexts, regionParts])
+  }, [sex, activeLayer, highlights.selectedPartIds, view])
 
   const framing = useMemo(() => ({ left: 0, right: 0, top: 26, bottom: 48 }), [])
 
   const handleSelect = (id) => {
     const part = partsById.get(id)
     if (!part) return
-    const regionId = regionForPart(part)
+    const regionId = regionForAtlasPart(part) || regionForPart(part)
     setPickedIds([id])
     const sub = {
       id: part.id,
@@ -283,6 +296,9 @@ export function Anatomy3DCanvas({
       data-anatomy-model="anatomy-studio"
       data-anatomy-sex={sex}
       data-studio-backdrop="dark"
+      data-highlight-count={highlights.conditionHighlights ? Object.keys(highlights.conditionHighlights).length : 0}
+      data-selected-count={highlights.selectedPartIds.length}
+      data-beacon-count={highlights.focusBeacons.length}
       data-cursor="Drag 3D"
       style={{
         backgroundColor: '#16191e',
@@ -306,7 +322,8 @@ export function Anatomy3DCanvas({
                 key={`studio-${sex}-${reloadKey}`}
                 atlas={atlas}
                 state={state}
-                conditionHighlights={conditionHighlights}
+                conditionHighlights={highlights.conditionHighlights}
+                focusBeacons={highlights.focusBeacons}
                 progressivePicking={true}
                 dark={true}
                 framing={framing}

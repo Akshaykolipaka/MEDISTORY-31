@@ -111,6 +111,14 @@ interface Props {
   contextIds?: string[];
   previewIds?: string[];
   conditionHighlights?: Readonly<Record<string, ClinicalSeverity>>;
+  focusBeacons?: ReadonlyArray<{
+    id: string;
+    label?: string;
+    severity: ClinicalSeverity;
+    color: string;
+    partIds: readonly string[];
+    pulse?: boolean;
+  }>;
   dark?: boolean;
   guidedStep?: string;
   practicing?: boolean;
@@ -244,10 +252,11 @@ const palette: Partial<Record<MaterialId, string>> = {
   'mammary-areola': '#b67b67',
 };
 const neutral = new T.Color('#aba69d');
-const selectedColor = new T.Color('#009c8d');
-const severityLowColor = new T.Color('#2f9e66');
-const severityModerateColor = new T.Color('#d97706');
-const severityHighColor = new T.Color('#c9362b');
+const selectedColor = new T.Color('#3b82f6');
+const severityLowColor = new T.Color('#3b82f6');
+const severityModerateColor = new T.Color('#f59e0b');
+const severityHighColor = new T.Color('#dc2626');
+const clinicalPulse = { value: 0.72 };
 function severityByte(level: ClinicalSeverity | undefined): number {
   if (level === 'high') return 255;
   if (level === 'moderate') return 170;
@@ -486,6 +495,7 @@ function makeMaterial(id: MaterialId, color: string, partState: T.DataTexture, s
       severityLowColor: { value: severityLowColor },
       severityModerateColor: { value: severityModerateColor },
       severityHighColor: { value: severityHighColor },
+      clinicalPulse,
       cutFace,
     });
     shader.vertexShader =
@@ -524,7 +534,7 @@ function makeMaterial(id: MaterialId, color: string, partState: T.DataTexture, s
     `,
       );
     shader.fragmentShader =
-      'varying float feedback; varying float partSelected; varying float partOpacity; varying float partSeverity; varying float partTone; uniform vec3 selectedColor; uniform vec3 severityLowColor; uniform vec3 severityModerateColor; uniform vec3 severityHighColor; uniform float cutFace;\n' +
+      'varying float feedback; varying float partSelected; varying float partOpacity; varying float partSeverity; varying float partTone; uniform vec3 selectedColor; uniform vec3 severityLowColor; uniform vec3 severityModerateColor; uniform vec3 severityHighColor; uniform float clinicalPulse; uniform float cutFace;\n' +
       shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -534,9 +544,9 @@ function makeMaterial(id: MaterialId, color: string, partState: T.DataTexture, s
       vec3 sevColor=partSeverity>0.85 ? severityHighColor : (partSeverity>0.5 ? severityModerateColor : severityLowColor);
       float hasSeverity=step(0.15,partSeverity);
       #ifndef ATLAS_SKIN
-        diffuseColor.rgb=mix(diffuseColor.rgb,sevColor,hasSeverity*0.66);
+        diffuseColor.rgb=mix(diffuseColor.rgb,sevColor,hasSeverity*0.92);
       #endif
-      float selBlend=hasSeverity>0.5 ? 0.44 : 1.0;
+      float selBlend=hasSeverity>0.5 ? 0.0 : 0.88;
       diffuseColor.rgb=mix(diffuseColor.rgb,selectedColor,partSelected*selBlend);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.16,0.88,0.69),feedback*0.58);
       #ifndef ATLAS_SKIN
@@ -570,9 +580,10 @@ function makeMaterial(id: MaterialId, color: string, partState: T.DataTexture, s
         `
       #include <emissivemap_fragment>
       #ifndef ATLAS_SKIN
-        totalEmissiveRadiance+=sevColor*hasSeverity*0.13;
+        float sevEmissive=partSeverity>0.85 ? clinicalPulse : 0.52;
+        totalEmissiveRadiance+=sevColor*hasSeverity*sevEmissive;
       #endif
-      totalEmissiveRadiance+=selectedColor*partSelected*(hasSeverity>0.5 ? 0.14 : 0.17);
+      totalEmissiveRadiance+=selectedColor*partSelected*(hasSeverity>0.5 ? 0.0 : 0.56);
     `,
       )
       .replace(
@@ -642,6 +653,7 @@ export default function AnatomyScene(props: Props) {
     props.contextIds,
     props.previewIds,
     props.conditionHighlights,
+    props.focusBeacons,
     props.dark,
     props.labelIds,
   ]);
@@ -715,6 +727,54 @@ export default function AnatomyScene(props: Props) {
     const chunkParts = atlas.chunks.map((): number[] => []);
     parts.forEach((part, i) => chunkParts[part.chunk].push(i));
     const guides = dissectionGuides(scene, parts.length);
+    const beaconGroup = new T.Group();
+    beaconGroup.renderOrder = 999;
+    scene.add(beaconGroup);
+    const beaconCoreGeo = new T.SphereGeometry(0.024, 20, 16);
+    const beaconHaloGeo = new T.SphereGeometry(0.048, 20, 16);
+    const beaconPool: Array<{
+      group: T.Group;
+      core: T.Mesh;
+      halo: T.Mesh;
+      coreMat: T.MeshBasicMaterial;
+      haloMat: T.MeshBasicMaterial;
+    }> = [];
+    const beaconBox = new T.Box3();
+    const beaconCenter = new T.Vector3();
+    const beaconSize = new T.Vector3();
+    function ensureBeaconSlot(slot: number) {
+      while (beaconPool.length <= slot) {
+        const coreMat = new T.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.78,
+          depthTest: false,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+          toneMapped: false,
+        });
+        const haloMat = new T.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.36,
+          depthTest: false,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+          toneMapped: false,
+        });
+        const core = new T.Mesh(beaconCoreGeo, coreMat);
+        const halo = new T.Mesh(beaconHaloGeo, haloMat);
+        core.renderOrder = 1000;
+        halo.renderOrder = 999;
+        const g = new T.Group();
+        g.add(halo);
+        g.add(core);
+        g.visible = false;
+        beaconGroup.add(g);
+        beaconPool.push({ group: g, core, halo, coreMat, haloMat });
+      }
+      return beaconPool[slot];
+    }
     const width = T.MathUtils.ceilPowerOfTwo(parts.length + HD_CAPACITY);
     const data = new Float32Array(width * 4);
     const selectedData = new Uint8Array(width * 4);
@@ -2123,9 +2183,58 @@ export default function AnatomyScene(props: Props) {
         ghost: sectionGhost(s),
       });
       plate?.place(camera, w, h, framing);
+      const activeConditions = latest.current.conditionHighlights;
+      const activeBeacons = latest.current.focusBeacons;
+      let hasHighSeverity = false;
+      if (activeConditions) {
+        for (const sev of Object.values(activeConditions)) {
+          if (sev === 'high') {
+            hasHighSeverity = true;
+            break;
+          }
+        }
+      }
+      const hasPulsingBeacon = !!(activeBeacons && activeBeacons.some((b) => b.pulse !== false));
+      const pulsePhase = reducedMotion.matches ? 0.5 : 0.5 + 0.5 * Math.sin(performance.now() * 0.0042);
+      clinicalPulse.value = hasHighSeverity ? 0.58 + 0.38 * pulsePhase : 0.65;
+
+      let usedBeacons = 0;
+      if (activeBeacons && activeBeacons.length && amount <= EXPLORE_END) {
+        for (const beacon of activeBeacons) {
+          beaconBox.makeEmpty();
+          let count = 0;
+          for (const pid of beacon.partIds) {
+            const idx = indexById.get(pid);
+            if (idx === undefined) continue;
+            if (data[idx * 4 + 3] <= 0) continue;
+            beaconBox.union(translated[idx]);
+            count++;
+          }
+          if (!count || beaconBox.isEmpty()) continue;
+          beaconBox.getCenter(beaconCenter);
+          beaconBox.getSize(beaconSize);
+          const slot = ensureBeaconSlot(usedBeacons++);
+          slot.group.visible = true;
+          slot.group.position.copy(beaconCenter);
+          const baseScale = T.MathUtils.clamp(beaconSize.length() * 0.48, 0.85, 1.9);
+          const coreScale = baseScale * (0.92 + 0.16 * pulsePhase);
+          const haloScale = baseScale * (1.1 + 0.58 * pulsePhase);
+          slot.core.scale.setScalar(coreScale);
+          slot.halo.scale.setScalar(haloScale);
+          slot.coreMat.color.set(beacon.color);
+          slot.haloMat.color.set(beacon.color);
+          slot.coreMat.opacity = 0.58 + 0.30 * pulsePhase;
+          slot.haloMat.opacity = 0.38 * (1 - 0.52 * pulsePhase);
+        }
+      }
+      for (let i = usedBeacons; i < beaconPool.length; i++) {
+        beaconPool[i].group.visible = false;
+      }
+
       renderer.render(scene, camera);
       updateLabels();
-      if (moving || flight || spinning || returnTime || isolateTime || (!grab && amount !== requested)) requestDraw();
+      const shouldPulse = !reducedMotion.matches && (hasHighSeverity || (usedBeacons > 0 && hasPulsingBeacon));
+      if (moving || flight || spinning || returnTime || isolateTime || shouldPulse || (!grab && amount !== requested)) requestDraw();
     }
     const observer = new ResizeObserver(() => {
       canvasRect = null;
@@ -2161,6 +2270,13 @@ export default function AnatomyScene(props: Props) {
       shadow.material.map?.dispose();
       shadow.material.dispose();
       guides.dispose();
+      beaconCoreGeo.dispose();
+      beaconHaloGeo.dispose();
+      for (const slot of beaconPool) {
+        slot.coreMat.dispose();
+        slot.haloMat.dispose();
+      }
+      scene.remove(beaconGroup);
       board.remove();
       environment.dispose();
       selectionTexture.dispose();

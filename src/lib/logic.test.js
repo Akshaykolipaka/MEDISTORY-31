@@ -1,3 +1,9 @@
+import {
+  computeAnatomyHighlights,
+  detectLaterality,
+  matchFindingToParts,
+  matchSubstructureToParts,
+} from './anatomyHighlightMatcher.js'
 import test from 'node:test'
 import {
   buildScrollingTimelineModel,
@@ -1047,4 +1053,84 @@ test('timelineAnatomy selection filter supports month-level scrolling selections
   assert.deepEqual(day.periodFacts.map((f) => f.id), ['a'])
   const allSel = filterByPeriodAndRegion({ facts, documents: [], selection: { year: 'all', month: 'all', day: 'all' } })
   assert.equal(allSel.periodFacts.length, 3)
+})
+
+
+const SAMPLE_ATLAS_PARTS = [
+  { id: 'FJ3275', system: 'skeletal', name: 'Left patella' },
+  { id: 'FJ3381', system: 'skeletal', name: 'Right patella' },
+  { id: 'FJ3259', system: 'skeletal', name: 'Left femur' },
+  { id: 'FJ3365', system: 'skeletal', name: 'Right femur' },
+  { id: 'FJ3282', system: 'skeletal', name: 'Left tibia' },
+  { id: 'FJ3387', system: 'skeletal', name: 'Right tibia' },
+  { id: 'FJ3178', system: 'skeletal', name: 'Body of sternum' },
+  { id: 'FJ3228', system: 'skeletal', name: 'Left first rib' },
+  { id: 'FJ3330', system: 'skeletal', name: 'Right first rib' },
+  { id: 'FJ2422', system: 'cardiac', name: 'Cavity of left ventricle' },
+  { id: 'FJ3411', system: 'arterial', name: 'Arch of aorta' },
+  { id: 'FJ3145', system: 'urinary', name: 'Left kidney' },
+  { id: 'FJ3147', system: 'urinary', name: 'Right kidney' },
+  { id: 'FIT:thyroid-male', system: 'endocrine', name: 'Thyroid gland' },
+]
+
+test('anatomyHighlightMatcher: left leg knee injury highlights ONLY left knee/femur/tibia and NOT right side', () => {
+  assert.equal(detectLaterality('left leg knee injury'), 'left')
+  assert.equal(detectLaterality('Right knee pain'), 'right')
+  assert.equal(detectLaterality('bilateral knee pain'), null)
+
+  const kneeFact = {
+    id: 'f-knee',
+    category: 'condition',
+    name: 'left leg knee injury',
+    source_text: 'Reported on upload: left leg knee injury',
+    affected_body_parts: ['skeletal'],
+    verification_status: 'verified',
+  }
+
+  const match = matchFindingToParts(kneeFact, SAMPLE_ATLAS_PARTS)
+  assert.equal(match.localized, true)
+  assert.equal(match.targetKey, 'knee')
+  assert.deepEqual(match.partIds.sort(), ['FJ3259', 'FJ3275', 'FJ3282'])
+  assert.deepEqual(match.beaconPartIds, ['FJ3275'])
+
+  const result = computeAnatomyHighlights({
+    parts: SAMPLE_ATLAS_PARTS,
+    facts: [kneeFact],
+    selectedRegionId: 'skeletal',
+    regionChosen: true,
+  })
+  assert.equal(result.conditionHighlights['FJ3275'], 'high')
+  assert.equal(result.conditionHighlights['FJ3259'], 'high')
+  assert.equal(result.conditionHighlights['FJ3282'], 'high')
+  assert.equal(result.conditionHighlights['FJ3381'], undefined)
+  assert.equal(result.conditionHighlights['FJ3365'], undefined)
+  assert.equal(result.conditionHighlights['FJ3387'], undefined)
+  assert.equal(result.focusBeacons.length, 1)
+  assert.deepEqual(result.focusBeacons[0].partIds, ['FJ3275'])
+  assert.equal(result.focusBeacons[0].color, '#EF4444')
+})
+
+test('anatomyHighlightMatcher: right-panel Body System clicks with 0 records highlight system meshes in selection', () => {
+  const result = computeAnatomyHighlights({
+    parts: SAMPLE_ATLAS_PARTS,
+    facts: [],
+    selectedRegionId: 'renal',
+    regionChosen: true,
+  })
+  assert.deepEqual(result.selectedPartIds.sort(), ['FJ3145', 'FJ3147'])
+  assert.deepEqual(result.conditionHighlights, {})
+})
+
+test('anatomyHighlightMatcher: Substructure chip clicks highlight exact substructure meshes', () => {
+  const ribParts = matchSubstructureToParts({ id: 'ribcage', regionId: 'skeletal', layer: 'skeleton' }, SAMPLE_ATLAS_PARTS)
+  assert.deepEqual(ribParts.map((p) => p.id).sort(), ['FJ3178', 'FJ3228', 'FJ3330'])
+
+  const result = computeAnatomyHighlights({
+    parts: SAMPLE_ATLAS_PARTS,
+    facts: [],
+    selectedRegionId: 'skeletal',
+    regionChosen: true,
+    activeSubstructure: { id: 'ribcage', regionId: 'skeletal', layer: 'skeleton' },
+  })
+  assert.deepEqual(result.selectedPartIds.sort(), ['FJ3178', 'FJ3228', 'FJ3330'])
 })

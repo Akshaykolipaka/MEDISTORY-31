@@ -25,6 +25,7 @@ import {
   matchFactsToRegionStrict,
 } from '../../lib/anatomyModel3D'
 import { CLINICAL_BODY_REGIONS } from '../../lib/timelineAnatomy'
+import { recommendedLayerForRegion } from '../../lib/anatomyHighlightMatcher'
 import { SlidingToggle } from '../ui/SlidingToggle'
 import { Anatomy3DCanvas } from './Anatomy3DCanvas'
 
@@ -115,6 +116,7 @@ export function AnatomyExplorer({
     onSelectRegionChange?.(nextRegionId)
   }
   const [activeSubstructure, setActiveSubstructure] = useState(null)
+  const [regionSelectionTick, setRegionSelectionTick] = useState(0)
   // Substructure chips stay collapsed on the default "All" layer and open automatically
   // once a specific layer (Muscles / Nerves / Skeleton / Organs) is selected.
   const [substructuresOpen, setSubstructuresOpen] = useState(false)
@@ -289,8 +291,11 @@ export function AnatomyExplorer({
           <Anatomy3DCanvas
             gender={activeGender}
             activeLayer={layer}
+            facts={verifiedFactsPool}
             regionContexts={regionContexts}
             selectedRegionId={selectedRegionId}
+            activeSubstructure={activeSubstructure}
+            regionSelectionTick={regionSelectionTick}
             onSelectRegion={(regionId, sub) => {
               handleRegionSelect(regionId)
               if (sub) setActiveSubstructure(sub)
@@ -409,6 +414,9 @@ export function AnatomyExplorer({
                     onClick={() => {
                       setActiveSubstructure(sub)
                       handleRegionSelect(sub.regionId)
+                      if (sub.layer && sub.layer !== layer) {
+                        setLayer(sub.layer)
+                      }
                     }}
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-[background-color,border-color,color] duration-150 ${
                       active
@@ -448,7 +456,16 @@ export function AnatomyExplorer({
                     type="button"
                     data-cursor="View"
                     aria-pressed={isSelected}
-                    onClick={() => setSelectedRegionId(region.id)}
+                    onClick={() => {
+                      setActiveSubstructure(null)
+                      handleRegionSelect(region.id)
+                      setRegionSelectionTick((t) => t + 1)
+                      const targetLayer = recommendedLayerForRegion(region.id)
+                      if (targetLayer && targetLayer !== 'all') {
+                        setLayer(targetLayer)
+                        setSubstructuresOpen(true)
+                      }
+                    }}
                     className={`rounded-xl border px-3 py-2.5 min-h-[48px] text-left transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                       isSelected
                         ? 'border-[#1525A8] bg-[#1525A8] text-[#F6F2DF] shadow-[0_8px_20px_rgba(21,37,168,0.2)]'
