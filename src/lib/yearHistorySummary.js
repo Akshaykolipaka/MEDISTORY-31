@@ -267,9 +267,8 @@ export function buildYearOptions({
     return options
   }
 
-  const yearsWithRecords = new Set([...docCountByYear.keys(), ...factCountByYear.keys()])
-  const orderedYears = [...yearsWithRecords].sort((a, b) => b - a)
-  for (const yr of orderedYears) {
+  const topYear = Math.max(currentYear, earliestYear)
+  for (let yr = topYear; yr >= earliestYear; yr--) {
     const dCount = docCountByYear.get(yr) || 0
     const fCount = factCountByYear.get(yr) || 0
     const countSuffix =

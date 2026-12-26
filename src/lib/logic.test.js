@@ -1391,7 +1391,7 @@ import {
   groupFindingsByKind,
 } from './yearHistorySummary.js'
 
-test('buildYearOptions lists only years that have records', () => {
+test('buildYearOptions spans earliest disease/report year up to currentYear', () => {
   const documents = [
     { id: 'doc-2026', filename: 'Knee_Ortho_Rx.pdf', document_date: '2026-04-12' },
     { id: 'doc-2023', filename: 'Cardiology_Summary.pdf', document_date: '2023-08-20' },
@@ -1405,13 +1405,14 @@ test('buildYearOptions lists only years that have records', () => {
   assert.equal(options[0].documentCount, 2)
   assert.deepEqual(
     options.slice(1).map((o) => o.year),
-    [2026, 2023, 2021]
+    [2026, 2025, 2024, 2023, 2022, 2021]
   )
   const opt2026 = options.find((o) => o.value === '2026')
   assert.equal(opt2026.documentCount, 1)
   assert.match(opt2026.label, /2026 \(1 prescription\)/)
-  assert.equal(options.find((o) => o.value === '2025'), undefined)
-  assert.equal(options.find((o) => o.value === '2024'), undefined)
+  const opt2025 = options.find((o) => o.value === '2025')
+  assert.equal(opt2025.documentCount, 0)
+  assert.equal(opt2025.label, '2025')
 })
 
 test('filterHistoryByYear scopes documents and facts to the chosen year', () => {
