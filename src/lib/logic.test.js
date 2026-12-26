@@ -1180,6 +1180,166 @@ test('anatomyHighlightMatcher: Substructure chip clicks highlight exact substruc
   assert.deepEqual(result.selectedPartIds.sort(), ['FJ3178', 'FJ3228', 'FJ3330'])
 })
 
+const NERVE_ATLAS_PARTS = [
+  { id: 'ZA:nerve-sciatic-l', system: 'nervous', name: 'Left sciatic nerve' },
+  { id: 'ZA:nerve-sciatic-r', system: 'nervous', name: 'Right sciatic nerve' },
+  { id: 'ZA:nerve-facial-l', system: 'nervous', name: 'Left facial nerve (VII)' },
+  { id: 'ZA:nerve-facial-r', system: 'nervous', name: 'Right facial nerve (VII)' },
+  { id: 'ZA:nerve-trigeminal-l', system: 'nervous', name: 'Left trigeminal nerve (V)' },
+  { id: 'ZA:nerve-trigeminal-r', system: 'nervous', name: 'Right trigeminal nerve (V)' },
+  { id: 'ZA:nerve-axillary-l', system: 'nervous', name: 'Left axillary nerve' },
+  { id: 'ZA:nerve-axillary-r', system: 'nervous', name: 'Right axillary nerve' },
+  { id: 'ZA:nerve-tibial-l', system: 'nervous', name: 'Left tibial nerve' },
+  { id: 'ZA:nerve-tibial-r', system: 'nervous', name: 'Right tibial nerve' },
+  { id: 'FJ1806', system: 'nervous', name: 'White matter of right cerebral hemisphere' },
+  { id: 'FJ1758', system: 'nervous', name: 'White matter of left cerebral hemisphere' },
+  { id: 'FIT:thyroid-male', system: 'endocrine', name: 'Thyroid gland' },
+  { id: 'FJ2422', system: 'cardiac', name: 'Cavity of left ventricle' },
+  { id: 'FJ-stomach', system: 'digestive', name: 'Stomach' },
+]
+
+test('anatomyHighlightMatcher: sciatica highlights only the sided sciatic nerve, not the facial nerve', () => {
+  const fact = {
+    id: 'sciatica',
+    category: 'diagnosis',
+    name: 'Right Sciatica',
+    source_text: 'Diagnosis: Sciatica',
+    affected_body_parts: ['brain'],
+    verification_status: 'verified',
+  }
+  const match = matchFindingToParts(fact, NERVE_ATLAS_PARTS)
+  assert.equal(match.targetKey, 'sciatic_nerve')
+  assert.deepEqual(match.partIds, ['ZA:nerve-sciatic-r'])
+  assert.equal(match.partIds.includes('ZA:nerve-facial-r'), false)
+  assert.equal(match.partIds.includes('ZA:nerve-facial-l'), false)
+})
+
+test('anatomyHighlightMatcher: peripheral neuropathy highlights foot/leg nerves instead of cerebrum', () => {
+  const fact = {
+    id: 'pn',
+    category: 'diagnosis',
+    name: 'Peripheral neuropathy',
+    source_text: 'Diagnosis: Peripheral neuropathy',
+    affected_body_parts: ['brain'],
+    verification_status: 'verified',
+  }
+  const match = matchFindingToParts(fact, NERVE_ATLAS_PARTS)
+  assert.equal(match.targetKey, 'peripheral_nerves')
+  assert.ok(match.partIds.includes('ZA:nerve-sciatic-l'))
+  assert.ok(match.partIds.includes('ZA:nerve-tibial-r'))
+  assert.equal(match.partIds.includes('FJ1806'), false)
+  assert.equal(match.partIds.includes('FJ1758'), false)
+})
+
+test('anatomyHighlightMatcher: Bell palsy and trigeminal neuralgia highlight cranial nerves, not cerebrum', () => {
+  const bells = matchFindingToParts(
+    {
+      category: 'diagnosis',
+      name: "Right Bell's palsy",
+      source_text: "Diagnosis: Bell's palsy",
+      affected_body_parts: ['brain'],
+    },
+    NERVE_ATLAS_PARTS
+  )
+  assert.equal(bells.targetKey, 'facial_nerve')
+  assert.deepEqual(bells.partIds, ['ZA:nerve-facial-r'])
+  assert.equal(bells.partIds.includes('FJ1806'), false)
+
+  const trigeminal = matchFindingToParts(
+    {
+      category: 'diagnosis',
+      name: 'Right Trigeminal neuralgia',
+      source_text: 'Diagnosis: Trigeminal neuralgia',
+      affected_body_parts: ['brain'],
+    },
+    NERVE_ATLAS_PARTS
+  )
+  assert.equal(trigeminal.targetKey, 'trigeminal_nerve')
+  assert.deepEqual(trigeminal.partIds, ['ZA:nerve-trigeminal-r'])
+})
+
+test('anatomyHighlightMatcher: axillary nerve check highlights the shoulder nerve, not cerebrum', () => {
+  const match = matchFindingToParts(
+    {
+      category: 'observation',
+      name: 'Right Axillary nerve check',
+      source_text: 'Axillary nerve check: Regimental badge sensation intact',
+      affected_body_parts: ['brain'],
+    },
+    NERVE_ATLAS_PARTS
+  )
+  assert.equal(match.targetKey, 'axillary_nerve')
+  assert.deepEqual(match.partIds, ['ZA:nerve-axillary-r'])
+  assert.equal(match.partIds.includes('FJ1806'), false)
+})
+
+test('anatomyHighlightMatcher: levothyroxine highlights thyroid and trigeminal MRI does not highlight heart', () => {
+  const thyroid = matchFindingToParts(
+    {
+      category: 'medication',
+      name: 'Levothyroxine',
+      source_text: 'Levothyroxine 25 mcg, Once daily empty stomach, 30 days',
+      affected_body_parts: ['thyroid', 'stomach'],
+    },
+    NERVE_ATLAS_PARTS
+  )
+  assert.equal(thyroid.targetKey, 'thyroid')
+  assert.deepEqual(thyroid.partIds, ['FIT:thyroid-male'])
+
+  const mri = matchFindingToParts(
+    {
+      category: 'observation',
+      name: 'MRI brain (FIESTA)',
+      value: 'Mild vascular loop near CN V root',
+      source_text: 'MRI brain (FIESTA): Mild vascular loop near CN V root',
+      affected_body_parts: ['brain', 'heart'],
+    },
+    NERVE_ATLAS_PARTS
+  )
+  assert.equal(mri.partIds.includes('FJ2422'), false)
+})
+
+test('anatomyHighlightMatcher: Vitamin B12 deficiency maps onto the neuro/brain region', () => {
+  const match = matchFindingToParts(
+    {
+      category: 'diagnosis',
+      name: 'Vitamin B12 deficiency',
+      source_text: 'Diagnosis: Vitamin B12 deficiency',
+      affected_body_parts: ['brain'],
+    },
+    NERVE_ATLAS_PARTS
+  )
+  assert.equal(match.targetKey, 'brain')
+  assert.ok(match.partIds.includes('FJ1806') || match.partIds.includes('FJ1758'))
+})
+
+test('timeline regions keep sciatica and B12 on neuro and ignore incidental vascular/stomach phrasing', () => {
+  const regions = getAffectedRegionsForFacts([
+    { id: 's1', name: 'Right Sciatica', category: 'diagnosis', affected_body_parts: ['brain'], verification_status: 'verified' },
+    { id: 'b1', name: 'Vitamin B12 deficiency', category: 'diagnosis', affected_body_parts: ['brain'], verification_status: 'verified' },
+    {
+      id: 'm1',
+      name: 'MRI brain (FIESTA)',
+      category: 'observation',
+      source_text: 'Mild vascular loop near CN V root',
+      affected_body_parts: ['brain'],
+      verification_status: 'verified',
+    },
+    {
+      id: 'l1',
+      name: 'Levothyroxine',
+      category: 'medication',
+      source_text: 'Once daily empty stomach',
+      affected_body_parts: ['thyroid'],
+      verification_status: 'verified',
+    },
+  ]).map((r) => r.id)
+  assert.ok(regions.includes('neuro'))
+  assert.ok(regions.includes('endocrine'))
+  assert.equal(regions.includes('heart'), false)
+  assert.equal(regions.includes('metabolic'), false)
+})
+
 test('already processed reports skip re-analysis and identity warnings are recognized', () => {
   assert.equal(alreadyProcessed({ processing_status: 'done' }), true)
   assert.equal(alreadyProcessed({ processing_status: 'failed' }), false)

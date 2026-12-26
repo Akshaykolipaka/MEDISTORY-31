@@ -13,7 +13,12 @@ from app.core.config import get_settings
 from app.core.security import AppError
 from app.prompts.loader import load_prompt
 from app.services.analyzers import run_deterministic_analyzers
-from app.services.body_part_mapping import normalize_body_parts, resolve_fact_body_parts
+from app.services.body_part_mapping import (
+    apply_laterality_to_name,
+    derive_document_body_parts,
+    extract_laterality,
+    resolve_fact_body_parts,
+)
 from app.services.brief_service import get_or_generate_patient_brief
 from app.services.document_chunks import build_chunk_rows, replace_document_chunks
 from app.services.gemini_client import generate_structured_json
@@ -666,6 +671,22 @@ def process_document_sync(
             iso_date, prec = normalize_date_and_precision(f.event_date, f.date_precision)
             verification_status = "unverified" if is_matched else "uncertain"
             display_name = canonical_display_name(f.category, f.name)
+            page_text = pages_text.get(matched_page) or pages_text.get(f.source_page) or ""
+            laterality = extract_laterality(
+                f.name,
+                f.source_text,
+                f.value,
+                page_text=page_text,
+            )
+            sided_finding = f.category in {"diagnosis", "condition"} or bool(
+                re.search(
+                    r"nerve|fracture|dislocation|x-?ray|mri|shoulder|knee|wrist|hand|arm|leg|cheek|facial",
+                    f"{display_name} {f.source_text}",
+                    re.I,
+                )
+            )
+            if laterality and sided_finding and f.category not in {"lab", "medication", "allergy", "followup"}:
+                display_name = apply_laterality_to_name(display_name, laterality)
             start_date, _ = normalize_date_and_precision(f.start_date, "day")
             end_date, _ = normalize_date_and_precision(f.end_date, "day")
             fact_payload = {
@@ -677,10 +698,7 @@ def process_document_sync(
                 "source_text": f.source_text.strip(),
                 "affected_body_parts": f.affected_body_parts,
             }
-            body_parts = resolve_fact_body_parts(fact_payload)
-            for part in body_parts:
-                if part not in document_body_parts:
-                    document_body_parts.append(part)
+            body_parts = resolve_fact_body_parts(fact_payload, page_text=page_text)
             if f.category in {"diagnosis", "condition"} and display_name not in document_diseases:
                 document_diseases.append(display_name)
             numeric_value = parse_numeric_lab_value(f.value) if f.category in {"lab", "observation"} else None
@@ -721,11 +739,12 @@ def process_document_sync(
 
         for disease in extracted.diseases or []:
             canon = canonical_display_name("diagnosis", disease)
+            page_blob = " ".join(pages_text[p] for p in sorted(pages_text.keys()))
+            laterality = extract_laterality(disease, page_text=page_blob)
+            if laterality:
+                canon = apply_laterality_to_name(canon, laterality)
             if canon and canon not in document_diseases:
                 document_diseases.append(canon)
-        for part in normalize_body_parts(extracted.affected_body_parts or []):
-            if part not in document_body_parts:
-                document_body_parts.append(part)
 
         document_summary = (extracted.document_summary or "").strip()
         if not document_summary:
@@ -761,9 +780,6 @@ def process_document_sync(
             if not src_txt.startswith("Reported on upload:"):
                 continue
             preserved_parts = resolve_fact_body_parts(ef)
-            for part in preserved_parts:
-                if part not in document_body_parts:
-                    document_body_parts.append(part)
             ef_name = (ef.get("name") or "").strip()
             if ef_name:
                 preserved_user_descriptions.append(ef_name)
@@ -803,6 +819,11 @@ def process_document_sync(
             desc_prefix = "Reported problem: " + "; ".join(preserved_user_descriptions)
             if desc_prefix.lower() not in document_summary.lower():
                 document_summary = f"{desc_prefix}. {document_summary}".strip()
+
+        document_body_parts = derive_document_body_parts(
+            fact_rows,
+            diseases=document_diseases,
+        )
 
         document_update = {
             "doc_type": extracted.doc_type,
