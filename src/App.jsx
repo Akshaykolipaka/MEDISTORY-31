@@ -28,6 +28,7 @@ import { DoctorUploadPage } from './pages/doctor/DoctorUploadPage'
 import { PatientDashboard } from './pages/patient/PatientDashboard'
 import { DoctorAccessPage } from './pages/patient/DoctorAccessPage'
 import { MyHistoryPage } from './pages/patient/MyHistoryPage'
+import { LabTrendsPage } from './pages/patient/LabTrendsPage'
 import { PatientChatPage } from './pages/patient/PatientChatPage'
 import { MyDocumentsPage } from './pages/patient/MyDocumentsPage'
 import { PassportQRPage } from './pages/patient/PassportQRPage'
@@ -182,6 +183,14 @@ export default function App() {
                     element={
                       <ProtectedRoute allowedRoles={['patient']}>
                         <MyHistoryPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/patient/trends"
+                    element={
+                      <ProtectedRoute allowedRoles={['patient']}>
+                        <LabTrendsPage />
                       </ProtectedRoute>
                     }
                   />

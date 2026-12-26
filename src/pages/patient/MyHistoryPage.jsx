@@ -7,7 +7,6 @@ import { apiRequest } from '../../lib/api'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync'
-import { LabTrendChart } from '../../components/doctor/LabTrendChart'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
 export function MyHistoryPage() {
@@ -99,8 +98,6 @@ export function MyHistoryPage() {
             }
           />
           </div>
-
-          <LabTrendChart labs={(facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')} />
 
           {openAlerts.length > 0 && (
             <section className="daylight-card p-4 sm:p-5 space-y-3 min-w-0">

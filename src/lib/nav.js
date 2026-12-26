@@ -13,6 +13,7 @@ import {
   QrCode,
   UserCheck,
   AlertTriangle,
+  TrendingUp,
 } from 'lucide-react'
 
 export const ADMIN_NAV = [
@@ -32,6 +33,7 @@ export const DOCTOR_NAV = [
 export const PATIENT_NAV = [
   { to: '/patient', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/patient/history', label: 'My History', icon: Clock },
+  { to: '/patient/trends', label: 'Lab Trends', icon: TrendingUp },
   { to: '/patient/chat', label: 'Ask AI', icon: MessageSquare },
   { to: '/patient/documents', label: 'My Documents', icon: FileText },
   { to: '/patient/medistory-id', label: 'MedistoryID', icon: QrCode },
