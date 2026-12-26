@@ -26,7 +26,6 @@ import {
   formatBodyPartLabel,
 } from '../../components/upload/UploadDescriptionFields'
 import { SlidingToggle } from '../../components/ui/SlidingToggle'
-import { TimelineTab } from '../../components/doctor/TimelineTab'
 import { LabTrendChart } from '../../components/doctor/LabTrendChart'
 import { CompareTab } from '../../components/doctor/CompareTab'
 import { RadarTab } from '../../components/doctor/RadarTab'
@@ -441,7 +440,6 @@ export function PatientDetailPage() {
                   <LabTrendChart
                     labs={(patientFacts || []).filter((f) => f.category === 'lab' || f.category === 'observation')}
                   />
-                  <TimelineTab patientId={patientId} canEditFacts onOpenDocument={openSignedPdf} />
                 </>
               )}
             </div>

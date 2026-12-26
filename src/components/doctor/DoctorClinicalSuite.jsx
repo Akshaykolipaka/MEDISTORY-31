@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
-  Clock,
   FileBarChart2,
   GitCompare,
   HelpCircle,
@@ -10,7 +9,6 @@ import {
 } from 'lucide-react'
 import { DaylightWaveBackdrop } from '../ui/DaylightAccents'
 import { SlidingToggle } from '../ui/SlidingToggle'
-import { TimelineTab } from './TimelineTab'
 import { ChatTab } from './ChatTab'
 import { RadarTab } from './RadarTab'
 import { BriefTab } from './BriefTab'
@@ -20,7 +18,6 @@ import { TimelineAnatomySync } from './TimelineAnatomySync'
 
 export const DOCTOR_INSIGHT_TABS = [
   { id: 'anatomy', label: 'Anatomy', icon: Activity },
-  { id: 'timeline', label: 'Timeline', icon: Clock },
   { id: 'chat', label: 'AI Chat', icon: MessageSquare },
   { id: 'radar', label: 'Alerts', icon: AlertTriangle },
   { id: 'brief', label: '20s Brief', icon: FileBarChart2 },
@@ -48,7 +45,9 @@ export function DoctorClinicalSuite({
     setInternalTab(defaultTab)
   }, [defaultTab])
 
-  const activeTab = controlledTab ?? internalTab
+  const rawActiveTab = controlledTab ?? internalTab
+  // The Chronological Clinical Timeline was removed; legacy 'timeline' selections show the anatomy history view.
+  const activeTab = rawActiveTab === 'timeline' ? 'anatomy' : rawActiveTab
   const setActiveTab = (tabId) => {
     if (onTabChange) onTabChange(tabId)
     else setInternalTab(tabId)
@@ -138,9 +137,6 @@ export function DoctorClinicalSuite({
           onRequestUpload={onRequestUpload}
           onRequestCamera={onRequestCamera}
         />
-      )}
-      {activeTab === 'timeline' && (
-        <TimelineTab patientId={patientId} canEditFacts onOpenDocument={onOpenDocument} />
       )}
       {activeTab === 'chat' && (
         <ChatTab

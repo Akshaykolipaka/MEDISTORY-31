@@ -5,7 +5,6 @@ import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
-import { TimelineTab } from '../../components/doctor/TimelineTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync'
 import { LabTrendChart } from '../../components/doctor/LabTrendChart'
@@ -101,13 +100,6 @@ export function MyHistoryPage() {
           />
           </div>
 
-          <TimelineTab
-            patientId={patient.id}
-            canEditFacts={false}
-            onOpenDocument={(documentId, page, bbox, quoteText) =>
-              setViewer({ documentId, page, bbox, quoteText })
-            }
-          />
           <LabTrendChart labs={(facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')} />
 
           {openAlerts.length > 0 && (
