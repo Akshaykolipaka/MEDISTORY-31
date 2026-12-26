@@ -45,11 +45,54 @@ export function recommendedLayerForRegion(regionId) {
 
 export function detectLaterality(text) {
   const s = String(text || '').toLowerCase()
-  const hasLeft = /\bleft\b|\blt\b/.test(s)
-  const hasRight = /\bright\b|\brt\b/.test(s)
+  if (/\b(bilateral|both\s+(feet|hands|sides|legs|arms|knees))\b/.test(s)) return null
+  const hasLeft = /\bleft(?:-sided)?\b|\blt\b/.test(s)
+  const hasRight = /\bright(?:-sided)?\b|\brt\b/.test(s)
   if (hasLeft && !hasRight) return 'left'
   if (hasRight && !hasLeft) return 'right'
   return null
+}
+
+const STEM_KEYWORDS = new Set([
+  'card',
+  'hypertens',
+  'atorva',
+  'hormon',
+  'diabet',
+  'pancrea',
+  'abdom',
+  'digest',
+  'respirat',
+  'wheez',
+  'osteo',
+  'bronch',
+  'neuro',
+])
+
+export function keywordMatches(hay, kw) {
+  const keyword = String(kw || '')
+    .toLowerCase()
+    .trim()
+  const blob = String(hay || '').toLowerCase()
+  if (!keyword || !blob) return false
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (keyword.includes(' ')) {
+    return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`).test(blob)
+  }
+  if (STEM_KEYWORDS.has(keyword)) {
+    return new RegExp(`(?<![a-z0-9])${escaped}`).test(blob)
+  }
+  return new RegExp(`(?<![a-z0-9])${escaped}s?(?![a-z0-9])`).test(blob)
+}
+
+function stripIncidentalPhrasing(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\bon an empty stomach\b/g, ' ')
+    .replace(/\bempty stomach\b/g, ' ')
+    .replace(/\bvascular loop\b/g, ' ')
+    .replace(/\bcheck sodium\/?liver tests\b/g, ' ')
+    .replace(/\bliver tests\b/g, ' ')
 }
 
 export function getPartLaterality(part) {
@@ -212,6 +255,55 @@ export function matchSubstructureToParts(substructure, parts = []) {
 
 const FINDING_TARGET_RULES = [
   {
+    key: 'sciatic_nerve',
+    layer: 'nerves',
+    pattern: /\b(sciatica|sciatic)\b/i,
+    matchParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /sciatic nerve/i.test(p.name)),
+    fallbackParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /lumbar|sacral|spinal\s*cord/i.test(p.name)),
+  },
+  {
+    key: 'facial_nerve',
+    layer: 'nerves',
+    pattern: /\b(bell'?s?\s*palsy|facial palsy|facial nerve)\b/i,
+    matchParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /facial nerve/i.test(p.name)),
+    fallbackParts: (parts) =>
+      parts.filter((p) => (p.system === 'nervous' || p.system === 'brain') && /facial|pons|cranial/i.test(p.name)),
+  },
+  {
+    key: 'trigeminal_nerve',
+    layer: 'nerves',
+    pattern: /\b(trigeminal|cn\s*v)\b/i,
+    matchParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /trigeminal nerve/i.test(p.name)),
+    fallbackParts: (parts) =>
+      parts.filter((p) => (p.system === 'nervous' || p.system === 'brain') && /trigeminal|pons/i.test(p.name)),
+  },
+  {
+    key: 'axillary_nerve',
+    layer: 'nerves',
+    pattern: /\baxillary nerve\b/i,
+    matchParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /axillary nerve/i.test(p.name)),
+    fallbackParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /brachial plexus|c\s*5|c5/i.test(p.name)),
+  },
+  {
+    key: 'peripheral_nerves',
+    layer: 'nerves',
+    pattern: /\b(peripheral neuropathy|polyneuropathy|neuropathy|sural)\b/i,
+    matchParts: (parts) =>
+      parts.filter(
+        (p) =>
+          p.system === 'nervous' &&
+          /sciatic|tibial nerve|fibular nerve|peroneal|sural/i.test(p.name)
+      ),
+    fallbackParts: (parts) =>
+      parts.filter((p) => p.system === 'nervous' && /lumbar|sacral|spinal\s*cord/i.test(p.name)),
+  },
+  {
     key: 'knee',
     layer: 'skeleton',
     pattern: /\b(knee|knees|patella|patellar|acl|mcl|pcl|lcl|meniscus|meniscal|cruciate)\b/i,
@@ -319,16 +411,16 @@ const FINDING_TARGET_RULES = [
   {
     key: 'brain',
     layer: 'nerves',
-    pattern: /\b(brain|migraine|headache|stroke|seizure|epilep|concussion|cerebr|dizziness|vertigo)\b/i,
+    pattern: /\b(brain|migraine|headache|stroke|seizure|epilep|concussion|cerebr|dizziness|vertigo|eeg|b12|cobalamin)\b/i,
     matchParts: (parts) => SUBSTRUCTURE_MATCHERS.cerebrum(parts),
   },
   {
     key: 'nerve',
     layer: 'nerves',
-    pattern: /\b(nerve|sciatic|sciatica|neuropathy|tingling|numbness|neuralgia|brachial\s*plexus)\b/i,
+    pattern: /\b(nerve|tingling|numbness|neuralgia|brachial\s*plexus)\b/i,
     matchParts: (parts) => {
-      const specific = parts.filter((p) => p.system === 'nervous' && /sciatic|nerve|plexus|spinal\s*cord/i.test(p.name))
-      return specific.length ? specific : parts.filter((p) => p.system === 'nervous')
+      const named = parts.filter((p) => p.system === 'nervous' && /\bnerve\b/i.test(p.name))
+      return named.length ? named : parts.filter((p) => p.system === 'nervous' && /spinal\s*cord/i.test(p.name))
     },
   },
   {
@@ -341,7 +433,7 @@ const FINDING_TARGET_RULES = [
   {
     key: 'pancreas_stomach',
     layer: 'organs',
-    pattern: /\b(pancreas|pancreatic|diabetes|hba1c|glucose|blood\s*sugar|insulin|glycemic|stomach|gastric|gastritis|ulcer|gerd|acid\s*reflux)\b/i,
+    pattern: /\b(pancreas|pancreatic|diabetes|hba1c|glucose|blood\s*sugar|insulin|glycemic|gastric|gastritis|ulcer|gerd|acid\s*reflux)\b|(?<!empty )\bstomach\b/i,
     matchParts: (parts) =>
       parts.filter((p) => p.system === 'digestive' && /\b(pancrea|stomach|gastric)\b/i.test(p.name)),
   },
@@ -354,49 +446,76 @@ const FINDING_TARGET_RULES = [
   {
     key: 'thyroid',
     layer: 'organs',
-    pattern: /\b(thyroid|tsh|t3|t4|hypothyroid|hyperthyroid|goiter|endocrine)\b/i,
+    pattern: /\b(thyroid|tsh|t3|t4|hypothyroid|hyperthyroid|goiter|endocrine|levothyroxine|thyroxine)\b/i,
     matchParts: (parts) => matchRegionToParts('endocrine', parts),
   },
 ]
 
-function buildFactText(fact) {
+function buildFactText(fact, { includeStoredParts = false } = {}) {
   if (!fact) return ''
-  const bodyParts = Array.isArray(fact.affected_body_parts)
-    ? fact.affected_body_parts.join(' ')
-    : fact.affected_body_parts || ''
-  return [fact.name, fact.normalized_name, fact.value, fact.source_text, bodyParts]
-    .filter(Boolean)
-    .join(' ')
+  const bodyParts = includeStoredParts
+    ? Array.isArray(fact.affected_body_parts)
+      ? fact.affected_body_parts.join(' ')
+      : fact.affected_body_parts || ''
+    : ''
+  return stripIncidentalPhrasing(
+    [fact.name, fact.normalized_name, fact.value, fact.source_text, fact.laterality, bodyParts]
+      .filter(Boolean)
+      .join(' ')
+  )
 }
 
 export function matchFindingToParts(fact, parts = []) {
   if (!fact || !Array.isArray(parts) || parts.length === 0) {
     return { partIds: [], beaconPartIds: [], localized: false, targetKey: null, layer: null }
   }
-  const text = buildFactText(fact)
-  const laterality = detectLaterality(text)
-
-  for (const rule of FINDING_TARGET_RULES) {
-    if (!rule.pattern.test(text)) continue
-    const rawMatched = rule.matchParts(parts)
-    const matched = filterByLaterality(rawMatched, laterality)
-    if (matched.length > 0) {
-      const beaconCandidates = rule.matchBeaconParts ? rule.matchBeaconParts(matched) : matched
-      const beaconParts = filterByLaterality(beaconCandidates, laterality)
-      return {
-        partIds: matched.map((p) => p.id),
-        beaconPartIds: (beaconParts.length ? beaconParts : matched).map((p) => p.id),
-        localized: true,
-        targetKey: rule.key,
-        layer: rule.layer,
-      }
+  if (String(fact.category || '').toLowerCase() === 'followup') {
+    const followupText = buildFactText(fact)
+    if (!/\b(sciatica|neuropathy|palsy|neuralgia|epilepsy|migraine|fracture|diabetes|hypertension)\b/i.test(followupText)) {
+      return { partIds: [], beaconPartIds: [], localized: false, targetKey: null, layer: null }
     }
   }
 
-  // Fallback: map via CLINICAL_BODY_REGIONS keywords
-  const lower = text.toLowerCase()
+  const clinicalText = buildFactText(fact)
+  const laterality = detectLaterality(
+    [fact.laterality, fact.name, fact.source_text, fact.value].filter(Boolean).join(' ')
+  )
+
+  const tryRules = (text) => {
+    for (const rule of FINDING_TARGET_RULES) {
+      if (!rule.pattern.test(text)) continue
+      const rawMatched = rule.matchParts(parts)
+      let matched = filterByLaterality(rawMatched, laterality)
+      if (matched.length === 0 && rule.fallbackParts) {
+        matched = filterByLaterality(rule.fallbackParts(parts), laterality)
+      }
+      if (matched.length > 0) {
+        const beaconCandidates = rule.matchBeaconParts ? rule.matchBeaconParts(matched) : matched
+        const beaconParts = filterByLaterality(beaconCandidates, laterality)
+        return {
+          partIds: matched.map((p) => p.id),
+          beaconPartIds: (beaconParts.length ? beaconParts : matched).map((p) => p.id),
+          localized: true,
+          targetKey: rule.key,
+          layer: rule.layer,
+        }
+      }
+    }
+    return null
+  }
+
+  const specific = tryRules(clinicalText)
+  if (specific) return specific
+
+  // Stored body-part chips are a fallback only after disease/nerve rules miss.
+  const storedText = buildFactText(fact, { includeStoredParts: true })
+  const stored = tryRules(storedText)
+  if (stored) return stored
+
+  // Fallback: map via CLINICAL_BODY_REGIONS keywords with boundary-aware checks
+  const lower = storedText.toLowerCase()
   for (const region of CLINICAL_BODY_REGIONS) {
-    if (region.keywords.some((kw) => lower.includes(kw))) {
+    if (region.keywords.some((kw) => keywordMatches(lower, kw))) {
       const matched = filterByLaterality(matchRegionToParts(region.id, parts), laterality)
       if (matched.length > 0) {
         return {
@@ -456,7 +575,7 @@ export function computeAnatomyHighlights({
     }
 
     if (match.localized && match.beaconPartIds.length > 0) {
-      const beaconKey = `${match.targetKey || 'finding'}:${detectLaterality(buildFactText(fact)) || 'both'}`
+      const beaconKey = `${match.targetKey || 'finding'}:${detectLaterality([fact.laterality, fact.name, fact.source_text].filter(Boolean).join(' ')) || 'both'}`
       const existing = beaconMap.get(beaconKey)
       if (!existing || SEVERITY_RANK[severity] > SEVERITY_RANK[existing.severity]) {
         beaconMap.set(beaconKey, {

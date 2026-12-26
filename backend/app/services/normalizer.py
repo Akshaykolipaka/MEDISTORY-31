@@ -101,6 +101,24 @@ DISEASE_ALIASES: dict[str, str] = {
     "chronic kidney disease": "chronic kidney disease",
     "ckd": "chronic kidney disease",
     "chronic renal failure": "chronic kidney disease",
+    "epilepsy": "epilepsy",
+    "migraine": "migraine",
+    "sciatica": "sciatica",
+    "peripheral neuropathy": "peripheral neuropathy",
+    "bell's palsy": "bell's palsy",
+    "bells palsy": "bell's palsy",
+    "bell palsy": "bell's palsy",
+    "trigeminal neuralgia": "trigeminal neuralgia",
+    "vitamin b12 deficiency": "vitamin b12 deficiency",
+    "b12 deficiency": "vitamin b12 deficiency",
+    "shoulder dislocation": "shoulder dislocation",
+    "hand fracture": "hand fracture",
+    "wrist fracture": "wrist fracture",
+    "arm fracture": "arm fracture",
+    "knee ligament injury": "knee ligament injury",
+    "cervical spondylosis": "cervical spondylosis",
+    "arrhythmia": "arrhythmia",
+    "fatty liver": "fatty liver",
 }
 
 DISEASE_DISPLAY_NAMES: dict[str, str] = {
@@ -112,6 +130,21 @@ DISEASE_DISPLAY_NAMES: dict[str, str] = {
     "dyslipidemia": "Dyslipidemia",
     "asthma": "Asthma",
     "chronic kidney disease": "Chronic Kidney Disease",
+    "epilepsy": "Epilepsy",
+    "migraine": "Migraine",
+    "sciatica": "Sciatica",
+    "peripheral neuropathy": "Peripheral neuropathy",
+    "bell's palsy": "Bell's palsy",
+    "trigeminal neuralgia": "Trigeminal neuralgia",
+    "vitamin b12 deficiency": "Vitamin B12 deficiency",
+    "shoulder dislocation": "Shoulder dislocation",
+    "hand fracture": "Hand fracture",
+    "wrist fracture": "Wrist fracture",
+    "arm fracture": "Arm fracture",
+    "knee ligament injury": "Knee ligament injury",
+    "cervical spondylosis": "Cervical spondylosis",
+    "arrhythmia": "Arrhythmia",
+    "fatty liver": "Fatty liver",
 }
 
 DISEASE_ORGANS: dict[str, tuple[str, ...]] = {
@@ -123,6 +156,27 @@ DISEASE_ORGANS: dict[str, tuple[str, ...]] = {
     "dyslipidemia": ("heart",),
     "asthma": ("lungs",),
     "chronic kidney disease": ("kidneys",),
+    "epilepsy": ("brain",),
+    "migraine": ("brain",),
+    "sciatica": ("brain",),
+    "peripheral neuropathy": ("brain",),
+    "bell's palsy": ("brain",),
+    "trigeminal neuralgia": ("brain",),
+    "vitamin b12 deficiency": ("brain",),
+    "shoulder dislocation": ("bones",),
+    "hand fracture": ("bones",),
+    "wrist fracture": ("bones",),
+    "arm fracture": ("bones",),
+    "knee ligament injury": ("bones",),
+    "cervical spondylosis": ("bones",),
+    "arrhythmia": ("heart",),
+    "fatty liver": ("liver",),
+    "gerd": ("stomach",),
+    "gastritis": ("stomach",),
+    "pneumonia": ("lungs",),
+    "copd": ("lungs",),
+    "cirrhosis": ("liver",),
+    "hepatitis": ("liver",),
 }
 
 UNIT_ALIASES: dict[str, str] = {
@@ -193,8 +247,18 @@ def canonical_display_name(category: str, name: str) -> str:
 
 
 def organs_for_canonical_disease(name: str) -> list[str]:
-    key = normalize_fact_name("diagnosis", name)
-    return list(DISEASE_ORGANS.get(key, ()))
+    cleaned = re.sub(r"\b(left|right|bilateral|both|sided)\b", " ", name or "", flags=re.I)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    key = normalize_fact_name("diagnosis", cleaned or name)
+    if key in DISEASE_ORGANS:
+        return list(DISEASE_ORGANS[key])
+    lowered = (cleaned or name or "").strip().lower()
+    if lowered in DISEASE_ORGANS:
+        return list(DISEASE_ORGANS[lowered])
+    for alias, organs in sorted(DISEASE_ORGANS.items(), key=lambda item: len(item[0]), reverse=True):
+        if re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", lowered):
+            return list(organs)
+    return []
 
 
 def normalize_unit(unit: Optional[str]) -> Optional[str]:

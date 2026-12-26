@@ -267,7 +267,20 @@ export function matchFactsToRegionStrict(facts = [], keywords = []) {
     const parts = Array.isArray(fact.affected_body_parts)
       ? fact.affected_body_parts.join(' ')
       : fact.affected_body_parts || ''
-    const hay = `${fact.name || ''} ${fact.normalized_name || ''} ${fact.category || ''} ${fact.source_text || ''} ${parts}`.toLowerCase()
-    return keywords.some((kw) => hay.includes(kw))
+    const hay = `${fact.name || ''} ${fact.normalized_name || ''} ${fact.category || ''} ${fact.source_text || ''} ${parts}`
+      .toLowerCase()
+      .replace(/\bempty stomach\b/g, ' ')
+      .replace(/\bvascular loop\b/g, ' ')
+      .replace(/\bliver tests\b/g, ' ')
+    return keywords.some((kw) => {
+      const keyword = String(kw || '').toLowerCase().trim()
+      if (!keyword) return false
+      const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (keyword.includes(' ')) return new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`).test(hay)
+      if (['card', 'hypertens', 'atorva', 'hormon', 'diabet', 'pancrea', 'abdom', 'digest', 'respirat', 'wheez', 'osteo', 'bronch', 'neuro'].includes(keyword)) {
+        return new RegExp(`(?<![a-z0-9])${escaped}`).test(hay)
+      }
+      return new RegExp(`(?<![a-z0-9])${escaped}s?(?![a-z0-9])`).test(hay)
+    })
   })
 }

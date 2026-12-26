@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from voice_pipeline.disease_salt_lookup import (
     CONDITION_CATALOG,
     condition_for_salt,
@@ -41,10 +43,10 @@ def organs_for_fact(fact: dict) -> list[str]:
     if matched and matched["organ"] not in hits:
         hits.append(matched["organ"])
     for entry in CONDITION_CATALOG:
-        if any(alias in blob for alias in entry["aliases"] if len(alias) >= 3):
+        if any(re.search(rf"(?<![a-z0-9]){re.escape(alias)}s?(?![a-z0-9])", blob) for alias in entry["aliases"] if len(alias) >= 3):
             if entry["organ"] not in hits:
                 hits.append(entry["organ"])
-        if any(lab in blob for lab in entry["labs"] if len(lab) >= 3):
+        if any(re.search(rf"(?<![a-z0-9]){re.escape(lab)}s?(?![a-z0-9])", blob) for lab in entry["labs"] if len(lab) >= 3):
             if entry["organ"] not in hits:
                 hits.append(entry["organ"])
     return hits

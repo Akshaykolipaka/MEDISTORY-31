@@ -214,7 +214,7 @@ def match_condition(query: str) -> Optional[dict]:
             if token in text or alias == normalize_query(query):
                 ranked.append((len(alias), entry))
                 break
-            if alias in normalize_query(query) and len(alias) >= 4:
+            if len(alias) >= 4 and re.search(rf"(?<![a-z0-9]){re.escape(alias)}s?(?![a-z0-9])", normalize_query(query)):
                 ranked.append((len(alias), entry))
                 break
     if not ranked:
