@@ -9,7 +9,7 @@ from app.core.auth import AuthenticatedUser, get_current_user, get_supabase_admi
 from app.core.rate_limit import enforce_ai_user_limit
 from app.core.security import AppError
 from app.services.brief_service import get_or_generate_patient_brief
-from app.services.compare_service import compute_compare_diff
+from app.services.compare_service import compute_compare_diff, list_compare_options
 from app.services.summary_dossier_service import (
     build_and_store_patient_dossier,
     get_dossier_signed_url,
@@ -20,15 +20,23 @@ router = APIRouter(tags=["analysis"])
 
 
 class CompareRequest(BaseModel):
-    mode: Literal["year", "visit", "last-visit"] = "last-visit"
+    mode: Literal["year", "visit", "last-visit", "delta", "before_after"] = "last-visit"
     year: Optional[int] = Field(default=None, ge=1900, le=2100)
     visit_id: Optional[str] = None
+    before_doc_id: Optional[str] = None
+    after_doc_id: Optional[str] = None
     include_narrative: bool = True
 
 
 class ResolveItemRequest(BaseModel):
     status: Literal["reviewed", "resolved", "open"]
     resolution_note: Optional[str] = Field(default=None, max_length=500)
+
+
+@router.get("/patients/{patient_id}/compare/options")
+def get_compare_options(ctx: tuple[AuthenticatedUser, dict] = Depends(require_patient_access)):
+    _user, patient = ctx
+    return list_compare_options(patient["id"])
 
 
 @router.post("/patients/{patient_id}/compare")
@@ -46,6 +54,8 @@ def compare_patient_snapshots(
         mode=body.mode,
         target_year=body.year,
         visit_id=validate_uuid(body.visit_id, "visit_id") if body.visit_id else None,
+        before_doc_id=validate_uuid(body.before_doc_id, "before_doc_id") if body.before_doc_id else None,
+        after_doc_id=validate_uuid(body.after_doc_id, "after_doc_id") if body.after_doc_id else None,
         include_narrative=body.include_narrative,
     )
     write_audit_log(
