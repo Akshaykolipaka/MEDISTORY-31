@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     FIREBASE_PROJECT_ID: str = "medistory-31"
 
     GEMINI_API_KEY: str
-    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
-    GEMINI_FALLBACK_MODEL: str = "gemini-3.1-flash-lite"
+    GEMINI_MODEL: str = "gemini-3.5-flash"
+    GEMINI_FALLBACK_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_DAILY_LIMIT: int = 200
     AI_USER_HOURLY_LIMIT: int = 20
 

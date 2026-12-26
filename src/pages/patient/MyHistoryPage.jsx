@@ -9,6 +9,7 @@ import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { TimelineTab } from '../../components/doctor/TimelineTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { AnatomyExplorer } from '../../components/doctor/AnatomyExplorer'
+import { LabTrendChart } from '../../components/doctor/LabTrendChart'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
 export function MyHistoryPage() {
@@ -171,6 +172,8 @@ export function MyHistoryPage() {
             }
           />
           </div>
+
+          <LabTrendChart labs={(facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')} />
 
           <TimelineTab
             patientId={patient.id}

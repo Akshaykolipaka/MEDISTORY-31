@@ -33,19 +33,96 @@ BRAND_TO_GENERIC: dict[str, str] = {
 LAB_ALIASES: dict[str, str] = {
     "hb a1c": "hba1c",
     "hba1c": "hba1c",
+    "a1c": "hba1c",
+    "a1 c": "hba1c",
     "hemoglobin a1c": "hba1c",
     "haemoglobin a1c": "hba1c",
     "glycated hemoglobin": "hba1c",
+    "glycated haemoglobin": "hba1c",
     "glycosylated hemoglobin": "hba1c",
+    "glycosylated haemoglobin": "hba1c",
     "fasting blood glucose": "fasting glucose",
     "fasting blood sugar": "fasting glucose",
+    "fasting glucose": "fasting glucose",
     "fbs": "fasting glucose",
     "ldl cholesterol": "ldl",
     "ldl-c": "ldl",
+    "ldl": "ldl",
     "hdl cholesterol": "hdl",
     "hdl-c": "hdl",
+    "hdl": "hdl",
     "serum creatinine": "creatinine",
+    "creatinine": "creatinine",
+    "s. creatinine": "creatinine",
     "estimated gfr": "egfr",
+    "egfr": "egfr",
+    "gfr": "egfr",
+    "tsh": "tsh",
+    "thyroid stimulating hormone": "tsh",
+    "serum tsh": "tsh",
+}
+
+LAB_DISPLAY_NAMES: dict[str, str] = {
+    "hba1c": "HbA1c",
+    "fasting glucose": "Fasting Glucose",
+    "ldl": "LDL",
+    "hdl": "HDL",
+    "creatinine": "Creatinine",
+    "egfr": "eGFR",
+    "tsh": "TSH",
+}
+
+DISEASE_ALIASES: dict[str, str] = {
+    "type 2 diabetes mellitus": "type 2 diabetes mellitus",
+    "type 2 diabetes": "type 2 diabetes mellitus",
+    "t2dm": "type 2 diabetes mellitus",
+    "t2 dm": "type 2 diabetes mellitus",
+    "niddm": "type 2 diabetes mellitus",
+    "diabetes mellitus type 2": "type 2 diabetes mellitus",
+    "diabetes mellitus": "type 2 diabetes mellitus",
+    "dm type 2": "type 2 diabetes mellitus",
+    "essential hypertension": "essential hypertension",
+    "hypertension": "essential hypertension",
+    "htn": "essential hypertension",
+    "high blood pressure": "essential hypertension",
+    "hypothyroidism": "hypothyroidism",
+    "hypothyroid": "hypothyroidism",
+    "underactive thyroid": "hypothyroidism",
+    "hyperthyroidism": "hyperthyroidism",
+    "coronary artery disease": "coronary artery disease",
+    "cad": "coronary artery disease",
+    "ischemic heart disease": "coronary artery disease",
+    "ihd": "coronary artery disease",
+    "dyslipidemia": "dyslipidemia",
+    "dyslipidaemia": "dyslipidemia",
+    "hyperlipidemia": "dyslipidemia",
+    "asthma": "asthma",
+    "bronchial asthma": "asthma",
+    "chronic kidney disease": "chronic kidney disease",
+    "ckd": "chronic kidney disease",
+    "chronic renal failure": "chronic kidney disease",
+}
+
+DISEASE_DISPLAY_NAMES: dict[str, str] = {
+    "type 2 diabetes mellitus": "Type 2 Diabetes Mellitus",
+    "essential hypertension": "Essential Hypertension",
+    "hypothyroidism": "Hypothyroidism",
+    "hyperthyroidism": "Hyperthyroidism",
+    "coronary artery disease": "Coronary Artery Disease",
+    "dyslipidemia": "Dyslipidemia",
+    "asthma": "Asthma",
+    "chronic kidney disease": "Chronic Kidney Disease",
+}
+
+DISEASE_ORGANS: dict[str, tuple[str, ...]] = {
+    "type 2 diabetes mellitus": ("pancreas",),
+    "essential hypertension": ("heart",),
+    "hypothyroidism": ("thyroid",),
+    "hyperthyroidism": ("thyroid",),
+    "coronary artery disease": ("heart",),
+    "dyslipidemia": ("heart",),
+    "asthma": ("lungs",),
+    "chronic kidney disease": ("kidneys",),
 }
 
 UNIT_ALIASES: dict[str, str] = {
@@ -82,7 +159,15 @@ def normalize_fact_name(category: str, name: str) -> str:
     if category == "lab":
         if cleaned in LAB_ALIASES:
             return LAB_ALIASES[cleaned]
-        for alias, canon in LAB_ALIASES.items():
+        for alias, canon in sorted(LAB_ALIASES.items(), key=lambda item: len(item[0]), reverse=True):
+            if alias in cleaned:
+                return canon
+        return cleaned
+
+    if category in {"diagnosis", "condition"}:
+        if cleaned in DISEASE_ALIASES:
+            return DISEASE_ALIASES[cleaned]
+        for alias, canon in sorted(DISEASE_ALIASES.items(), key=lambda item: len(item[0]), reverse=True):
             if alias in cleaned:
                 return canon
         return cleaned
@@ -94,6 +179,22 @@ def normalize_fact_name(category: str, name: str) -> str:
         return cleaned or "allergy"
 
     return cleaned
+
+
+def canonical_display_name(category: str, name: str) -> str:
+    """Return a stable display label so graphs and anatomy views unify across differently worded reports."""
+    original = (name or "").strip()
+    key = normalize_fact_name(category, original)
+    if category == "lab":
+        return LAB_DISPLAY_NAMES.get(key, original or key)
+    if category in {"diagnosis", "condition"}:
+        return DISEASE_DISPLAY_NAMES.get(key, original or key)
+    return original or key
+
+
+def organs_for_canonical_disease(name: str) -> list[str]:
+    key = normalize_fact_name("diagnosis", name)
+    return list(DISEASE_ORGANS.get(key, ()))
 
 
 def normalize_unit(unit: Optional[str]) -> Optional[str]:

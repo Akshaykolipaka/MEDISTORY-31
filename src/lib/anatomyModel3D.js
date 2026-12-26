@@ -264,7 +264,10 @@ export function matchFactsToRegionStrict(facts = [], keywords = []) {
   }
   return facts.filter((fact) => {
     if (!fact || fact.verification_status === 'rejected') return false
-    const hay = `${fact.name || ''} ${fact.category || ''} ${fact.source_text || ''}`.toLowerCase()
+    const parts = Array.isArray(fact.affected_body_parts)
+      ? fact.affected_body_parts.join(' ')
+      : fact.affected_body_parts || ''
+    const hay = `${fact.name || ''} ${fact.normalized_name || ''} ${fact.category || ''} ${fact.source_text || ''} ${parts}`.toLowerCase()
     return keywords.some((kw) => hay.includes(kw))
   })
 }

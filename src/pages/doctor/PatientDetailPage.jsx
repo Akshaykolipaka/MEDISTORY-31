@@ -20,6 +20,7 @@ import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { SlidingToggle } from '../../components/ui/SlidingToggle'
 import { TimelineTab } from '../../components/doctor/TimelineTab'
+import { LabTrendChart } from '../../components/doctor/LabTrendChart'
 import { CompareTab } from '../../components/doctor/CompareTab'
 import { RadarTab } from '../../components/doctor/RadarTab'
 import { BriefTab } from '../../components/doctor/BriefTab'
@@ -410,7 +411,12 @@ export function PatientDetailPage() {
               {timelineView === 'compare' ? (
                 <CompareTab patientId={patientId} onOpenDocument={openSignedPdf} />
               ) : (
-                <TimelineTab patientId={patientId} canEditFacts onOpenDocument={openSignedPdf} />
+                <>
+                  <LabTrendChart
+                    labs={(patientFacts || []).filter((f) => f.category === 'lab' || f.category === 'observation')}
+                  />
+                  <TimelineTab patientId={patientId} canEditFacts onOpenDocument={openSignedPdf} />
+                </>
               )}
             </div>
           )}

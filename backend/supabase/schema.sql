@@ -120,9 +120,16 @@ CREATE TABLE IF NOT EXISTS public.medical_documents (
     page_count integer NOT NULL DEFAULT 0,
     processing_status document_processing_status NOT NULL DEFAULT 'uploaded',
     error_message text,
+    document_summary text,
+    diseases text[] NOT NULL DEFAULT '{}',
+    affected_body_parts text[] NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (patient_id, file_hash)
 );
+
+ALTER TABLE public.medical_documents ADD COLUMN IF NOT EXISTS document_summary text;
+ALTER TABLE public.medical_documents ADD COLUMN IF NOT EXISTS diseases text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.medical_documents ADD COLUMN IF NOT EXISTS affected_body_parts text[] NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS public.document_pages (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -131,6 +138,18 @@ CREATE TABLE IF NOT EXISTS public.document_pages (
     text text NOT NULL DEFAULT '',
     extraction_method extraction_method_type NOT NULL DEFAULT 'text',
     UNIQUE (document_id, page_number)
+);
+
+CREATE TABLE IF NOT EXISTS public.document_chunks (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    patient_id uuid NOT NULL REFERENCES public.patients(id) ON DELETE CASCADE,
+    document_id uuid NOT NULL REFERENCES public.medical_documents(id) ON DELETE CASCADE,
+    page_number integer NOT NULL DEFAULT 1,
+    chunk_index integer NOT NULL DEFAULT 0,
+    chunk_kind text NOT NULL DEFAULT 'page',
+    text text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (document_id, chunk_index)
 );
 
 CREATE TABLE IF NOT EXISTS public.medical_visits (
@@ -167,8 +186,21 @@ CREATE TABLE IF NOT EXISTS public.medical_facts (
     verified_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
     verified_at timestamptz,
     edit_history jsonb NOT NULL DEFAULT '[]'::jsonb,
+    affected_body_parts text[] NOT NULL DEFAULT '{}',
+    reference_range text,
+    abnormal_flag text,
+    numeric_value double precision,
+    start_date date,
+    end_date date,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.medical_facts ADD COLUMN IF NOT EXISTS affected_body_parts text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.medical_facts ADD COLUMN IF NOT EXISTS reference_range text;
+ALTER TABLE public.medical_facts ADD COLUMN IF NOT EXISTS abnormal_flag text;
+ALTER TABLE public.medical_facts ADD COLUMN IF NOT EXISTS numeric_value double precision;
+ALTER TABLE public.medical_facts ADD COLUMN IF NOT EXISTS start_date date;
+ALTER TABLE public.medical_facts ADD COLUMN IF NOT EXISTS end_date date;
 
 CREATE TABLE IF NOT EXISTS public.discrepancies (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

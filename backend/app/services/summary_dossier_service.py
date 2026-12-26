@@ -92,9 +92,11 @@ def _format_fact_line(f: dict, docs_by_id: dict[str, dict]) -> str:
     pg = f.get("source_page") or 1
     status = f.get("verification_status") or "unverified"
     quote = (f.get("source_text") or "").strip().replace("\n", " ")[:180]
+    organs = ", ".join(f.get("affected_body_parts") or [])
     return (
         f"- { ' '.join(parts) } | Date: {dt} | Source: {hosp} ({fname}, p.{pg}) | "
         f"Status: {status} | FactID: {f['id']}"
+        + (f" | Organs: {organs}" if organs else "")
         + (f" | Quote: \"{quote}\"" if quote else "")
     )
 
@@ -309,11 +311,15 @@ def build_and_store_patient_dossier(
     use_gemini: bool = True,
     force: bool = False,
     new_document_id: Optional[str] = None,
+    incremental: bool = False,
 ) -> dict:
     """
     Build the consolidated detailed text summary from stored PostgreSQL clinical data (never re-reading PDFs),
     cache it in patient_summaries (kind='detailed_dossier'), mirror to patients if supported,
     and write detailed_summary.txt into the patient's Supabase Storage folder.
+
+    When incremental=True and a prior dossier exists, merge only the new report's structured delta
+    instead of re-summarizing every prior raw report. Pass force=True for a full rebuild.
     """
     sb = get_supabase_admin()
     pat_rows = sb.table("patients").select("*").eq("id", patient_id).limit(1).execute().data or []
@@ -321,16 +327,31 @@ def build_and_store_patient_dossier(
         return {}
     patient = pat_rows[0]
 
-    docs = (
-        sb.table("medical_documents")
-        .select("id, filename, hospital_name, document_date, doc_type, page_count")
-        .eq("patient_id", patient_id)
-        .eq("processing_status", "done")
-        .order("document_date", desc=True)
-        .execute()
-        .data
-        or []
-    )
+    try:
+        docs = (
+            sb.table("medical_documents")
+            .select(
+                "id, filename, hospital_name, document_date, doc_type, page_count, "
+                "document_summary, diseases, affected_body_parts"
+            )
+            .eq("patient_id", patient_id)
+            .eq("processing_status", "done")
+            .order("document_date", desc=True)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        docs = (
+            sb.table("medical_documents")
+            .select("id, filename, hospital_name, document_date, doc_type, page_count")
+            .eq("patient_id", patient_id)
+            .eq("processing_status", "done")
+            .order("document_date", desc=True)
+            .execute()
+            .data
+            or []
+        )
     docs_by_id = {d["id"]: d for d in docs}
 
     facts = (
@@ -439,40 +460,77 @@ def build_and_store_patient_dossier(
                 "page": f.get("source_page"),
                 "source_text": (f.get("source_text") or "")[:160],
                 "status": f.get("verification_status"),
+                "affected_body_parts": f.get("affected_body_parts") or [],
+                "normalized_name": f.get("normalized_name"),
             }
             for f in chrono_facts[:300]
         ]
-        report_excerpts = _build_report_excerpts_for_ai(sb, docs, new_document_id=new_document_id)
         newly_added_doc = docs_by_id.get(new_document_id) if new_document_id else None
+        use_delta = bool(incremental and previous_narrative and new_document_id and not force)
         try:
-            res, _ = generate_structured_json(
-                system_instruction=load_prompt("patient_dossier_v1.txt"),
-                contents=json.dumps(
-                    {
-                        "patient": {
-                            "full_name": patient.get("full_name"),
-                            "patient_code": patient.get("patient_code"),
-                            "date_of_birth": patient.get("date_of_birth"),
-                            "sex": patient.get("sex"),
-                            "blood_group": patient.get("blood_group"),
-                        },
-                        "previous_narrative": previous_narrative[:6000] if previous_narrative else None,
-                        "newly_added_report": newly_added_doc,
-                        "documents": sorted(
-                            docs,
-                            key=lambda d: (d.get("document_date") or "9999-99-99", d.get("filename") or ""),
-                        ),
-                        "document_page_excerpts": report_excerpts,
-                        "visits": visits[:50],
-                        "facts": compact_facts,
-                        "discrepancies": discrepancies[:40],
-                        "missing_items": missing[:40],
-                    }
-                ),
-                response_schema=DossierNarrativeSchema,
-                thinking_level="LOW",
-                model="gemini-3.5-flash",
-            )
+            if use_delta:
+                new_facts = [f for f in compact_facts if f.get("document_id") == new_document_id]
+                new_visits = [v for v in visits if v.get("document_id") == new_document_id]
+                new_excerpts = _build_report_excerpts_for_ai(
+                    sb,
+                    [newly_added_doc] if newly_added_doc else [],
+                    new_document_id=new_document_id,
+                )
+                res, _ = generate_structured_json(
+                    system_instruction=load_prompt("patient_dossier_delta_v1.txt"),
+                    contents=json.dumps(
+                        {
+                            "patient": {
+                                "full_name": patient.get("full_name"),
+                                "patient_code": patient.get("patient_code"),
+                                "date_of_birth": patient.get("date_of_birth"),
+                                "sex": patient.get("sex"),
+                                "blood_group": patient.get("blood_group"),
+                            },
+                            "previous_narrative": previous_narrative[:12000],
+                            "newly_added_report": newly_added_doc,
+                            "new_document_summary": (newly_added_doc or {}).get("document_summary"),
+                            "new_document_page_excerpts": new_excerpts,
+                            "new_visits": new_visits[:20],
+                            "new_facts": new_facts[:120],
+                            "discrepancies": discrepancies[:40],
+                            "missing_items": missing[:40],
+                        }
+                    ),
+                    response_schema=DossierNarrativeSchema,
+                    thinking_level="LOW",
+                    model="gemini-3.5-flash",
+                )
+            else:
+                report_excerpts = _build_report_excerpts_for_ai(sb, docs, new_document_id=new_document_id)
+                res, _ = generate_structured_json(
+                    system_instruction=load_prompt("patient_dossier_v1.txt"),
+                    contents=json.dumps(
+                        {
+                            "patient": {
+                                "full_name": patient.get("full_name"),
+                                "patient_code": patient.get("patient_code"),
+                                "date_of_birth": patient.get("date_of_birth"),
+                                "sex": patient.get("sex"),
+                                "blood_group": patient.get("blood_group"),
+                            },
+                            "previous_narrative": previous_narrative[:6000] if previous_narrative else None,
+                            "newly_added_report": newly_added_doc,
+                            "documents": sorted(
+                                docs,
+                                key=lambda d: (d.get("document_date") or "9999-99-99", d.get("filename") or ""),
+                            ),
+                            "document_page_excerpts": report_excerpts,
+                            "visits": visits[:50],
+                            "facts": compact_facts,
+                            "discrepancies": discrepancies[:40],
+                            "missing_items": missing[:40],
+                        }
+                    ),
+                    response_schema=DossierNarrativeSchema,
+                    thinking_level="LOW",
+                    model="gemini-3.5-flash",
+                )
             if (res.detailed_narrative or "").strip():
                 narrative = res.detailed_narrative.strip()
         except Exception:
@@ -503,6 +561,7 @@ def build_and_store_patient_dossier(
         "facts_count": len(facts),
         "open_conflicts_count": sum(1 for d in discrepancies if d.get("status") == "open"),
         "open_missing_count": sum(1 for m in missing if m.get("status") == "open"),
+        "update_mode": "incremental_delta" if incremental and previous_narrative and new_document_id and not force else "full_rebuild",
     }
 
     sb.table("patient_summaries").delete().eq("patient_id", patient_id).eq("kind", DOSSIER_KIND).execute()

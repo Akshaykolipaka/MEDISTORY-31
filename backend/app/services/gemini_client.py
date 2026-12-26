@@ -101,7 +101,7 @@ def generate_structured_json(
     client = genai.Client(
         api_key=settings.GEMINI_API_KEY,
         http_options=types.HttpOptions(
-            timeout=60_000,
+            timeout=90_000,
             retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
@@ -116,16 +116,17 @@ def generate_structured_json(
         config_kwargs["temperature"] = temperature
     config = types.GenerateContentConfig(**config_kwargs)
 
-    if model:
-        models_to_try = [model]
-        for fallback in ("gemini-3.5-flash-lite", settings.GEMINI_FALLBACK_MODEL, settings.GEMINI_MODEL):
-            if fallback and fallback not in models_to_try:
-                models_to_try.append(fallback)
-    else:
-        models_to_try = [settings.GEMINI_MODEL]
-        for extra in (settings.GEMINI_FALLBACK_MODEL, "gemini-3.6-flash", "gemini-3.5-flash-lite"):
-            if extra and extra not in models_to_try:
-                models_to_try.append(extra)
+    primary = (model or settings.GEMINI_MODEL or "gemini-3.5-flash").strip()
+    models_to_try = [primary]
+    for fallback in (
+        settings.GEMINI_FALLBACK_MODEL,
+        "gemini-3.5-flash-lite",
+        settings.GEMINI_MODEL,
+        "gemini-3.5-flash",
+        "gemini-3.1-flash-lite",
+    ):
+        if fallback and fallback not in models_to_try:
+            models_to_try.append(fallback)
 
     last_error: Exception | None = None
     for model_name in models_to_try:

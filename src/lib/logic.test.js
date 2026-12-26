@@ -76,6 +76,7 @@ import {
   profileFromOnboard,
   shouldStartBackendWarmup,
 } from './backendWarmup.js'
+import { buildLabTrendSeries } from './labTrends.js'
 import {
   doctorVerificationNotice,
   isDoctorClinicallyBlocked,
@@ -294,6 +295,35 @@ test('anatomyModel3D isolates layers, presets, proportions, and strict real fact
   )
   assert.equal(strict.length, 1)
   assert.equal(strict[0].id, '1')
+
+  const organLinked = matchFactsToRegionStrict(
+    [
+      {
+        id: '4',
+        name: 'Follow-up review',
+        category: 'followup',
+        verification_status: 'verified',
+        affected_body_parts: ['kidneys'],
+      },
+    ],
+    ['kidney', 'renal']
+  )
+  assert.equal(organLinked.length, 1)
+  assert.equal(organLinked[0].id, '4')
+})
+
+test('lab trend series unifies canonical names across differently worded reports', () => {
+  const series = buildLabTrendSeries([
+    { name: 'Glycated Hemoglobin', normalized_name: 'hba1c', value: '8.1', unit: '%', event_date: '2024-03-14' },
+    { name: 'A1C', normalized_name: 'hba1c', value: '7.4', unit: '%', event_date: '2024-09-01' },
+    { name: 'Serum Creatinine', value: '1.1', unit: 'mg/dL', event_date: '2024-03-14' },
+    { name: 'Creatinine', normalized_name: 'creatinine', value: '1.0', unit: 'mg/dL', event_date: '2024-09-01' },
+  ])
+  const hba1c = series.find((s) => s.key === 'hba1c')
+  const creatinine = series.find((s) => s.key === 'creatinine')
+  assert.equal(hba1c.points.length, 2)
+  assert.equal(creatinine.points.length, 2)
+  assert.equal(hba1c.name, 'HbA1c')
 })
 
 test('heartPulse stays calm at rest and produces systolic lub-dub peaks on hover', () => {

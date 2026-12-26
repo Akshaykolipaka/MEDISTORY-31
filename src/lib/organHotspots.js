@@ -29,7 +29,8 @@ const ORGANS = [
 ]
 
 function factBlob(fact) {
-  return [fact?.name, fact?.normalized_name, fact?.value, fact?.dosage, fact?.source_text, fact?.category]
+  const parts = Array.isArray(fact?.affected_body_parts) ? fact.affected_body_parts.join(' ') : fact?.affected_body_parts
+  return [fact?.name, fact?.normalized_name, fact?.value, fact?.dosage, fact?.source_text, fact?.category, parts]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()

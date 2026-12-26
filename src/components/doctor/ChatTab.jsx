@@ -205,7 +205,8 @@ export function ChatTab({
                           className="btn-ios-soft px-3.5 py-1.5 min-h-[32px]"
                         >
                           <span>
-                            {cit.document_filename} · p.{cit.source_page}
+                            {cit.citation_label ||
+                              `${cit.document_filename} · ${cit.document_date || 'date unknown'} · p.${cit.source_page}`}
                           </span>
                           <ExternalLink className="h-3 w-3" />
                         </button>

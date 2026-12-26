@@ -104,6 +104,13 @@ const REGIONS = [
     keywords: ['bone', 'vitamin d', 'dexa', 'osteo', 'joint', 'fracture', 'calcium', 'spine'],
     summary: 'Axial & appendicular skeleton highlights and bone density markers.',
   },
+  {
+    id: 'lungs',
+    label: 'Lungs & Airways',
+    short: 'Lungs',
+    keywords: ['lung', 'asthma', 'pulmonary', 'copd', 'bronch', 'spo2', 'respirat'],
+    summary: 'Airway, asthma, and pulmonary findings documented in uploaded reports.',
+  },
 ]
 
 const LAYER_ICONS = {

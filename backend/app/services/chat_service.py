@@ -6,7 +6,14 @@ from pydantic import BaseModel, Field
 
 from app.core.auth import get_supabase_admin
 from app.prompts.loader import load_prompt
+from app.core.config import get_settings
 from app.services.gemini_client import generate_structured_json
+from app.services.retrieval_service import (
+    compact_structured_facts,
+    load_structured_clinical_context,
+    retrieve_hybrid_chunks,
+    select_relevant_facts,
+)
 from app.services.summary_dossier_service import get_or_build_detailed_dossier
 
 
@@ -97,6 +104,10 @@ def resolve_citations_server_side(patient_id: str, raw_fact_ids: list[str]) -> l
                 "document_date": doc.get("document_date") or fact.get("event_date"),
                 "source_page": fact["source_page"],
                 "source_text": fact["source_text"],
+                "citation_label": (
+                    f"{doc.get('filename', 'Document')} · {doc.get('document_date') or fact.get('event_date') or 'date unknown'}"
+                    f" · p.{fact['source_page']}"
+                ),
                 "bbox": fact.get("bbox"),
                 "name": fact["name"],
                 "category": fact["category"],
@@ -181,6 +192,9 @@ def _resolve_page_citations(patient_id: str, raw_refs: list[str], docs_by_id: di
                 "bbox": None,
                 "name": doc.get("hospital_name") or doc.get("filename") or "Source Page",
                 "category": "document_page",
+                "citation_label": (
+                    f"{doc.get('filename', 'Document')} · {doc.get('document_date') or 'date unknown'} · p.{page_num}"
+                ),
             }
         )
     return citations
@@ -225,61 +239,14 @@ def ask_patient_chat(
         )
         conversation_id = conv["id"]
 
-    # Retrieve stored facts, documents, visits, pages, and alerts from PostgreSQL (never re-reading PDFs)
-    all_facts = (
-        sb.table("medical_facts")
-        .select(
-            "id, document_id, category, name, normalized_name, value, unit, dosage, frequency, event_date, "
-            "source_page, source_text, verification_status, created_at, "
-            "document:medical_documents(filename, hospital_name, document_date)"
-        )
-        .eq("patient_id", patient_id)
-        .neq("verification_status", "rejected")
-        .order("event_date", desc=True)
-        .execute()
-        .data
-        or []
-    )
-    docs = (
-        sb.table("medical_documents")
-        .select("id, patient_id, filename, doc_type, hospital_name, document_date, created_at")
-        .eq("patient_id", patient_id)
-        .order("document_date", desc=False)
-        .execute()
-        .data
-        or []
-    )
+    # Hybrid structured RAG: SQL facts + stored dossier + FTS/lexical chunks. Never re-reads PDFs.
+    context = load_structured_clinical_context(patient_id)
+    all_facts = context["facts"]
+    docs = context["documents"]
     docs_by_id = {d["id"].lower(): d for d in docs}
-    visits = (
-        sb.table("medical_visits")
-        .select("id, document_id, hospital_name, visit_type, visit_date, date_precision")
-        .eq("patient_id", patient_id)
-        .order("visit_date", desc=False)
-        .execute()
-        .data
-        or []
-    )
-    all_pages = []
-    if docs:
-        all_pages = (
-            sb.table("document_pages")
-            .select("document_id, page_number, text")
-            .in_("document_id", [d["id"] for d in docs])
-            .order("page_number", desc=False)
-            .execute()
-            .data
-            or []
-        )
-    alerts = (
-        sb.table("discrepancies")
-        .select("type, severity, explanation, status")
-        .eq("patient_id", patient_id)
-        .eq("status", "open")
-        .limit(15)
-        .execute()
-        .data
-        or []
-    )
+    visits = context["visits"]
+    all_pages = context["pages"]
+    alerts = context["alerts"]
 
     dossier_text = ""
     try:
@@ -289,12 +256,12 @@ def ask_patient_chat(
     except Exception:
         dossier_text = ""
 
-    selected_facts = _select_relevant_facts(patient_id, question, all_facts)
-    # Since the consolidated detailed dossier is already provided, keep raw OCR page excerpts compact
-    selected_pages = _select_relevant_pages(
-        question,
-        docs_by_id,
-        all_pages,
+    selected_facts = select_relevant_facts(patient_id, question, all_facts)
+    selected_pages = retrieve_hybrid_chunks(
+        patient_id=patient_id,
+        question=question,
+        docs_by_id=docs_by_id,
+        pages=all_pages,
         max_chars=6000 if dossier_text else 18000,
     )
 
@@ -363,25 +330,7 @@ def ask_patient_chat(
                         cached_answer["citations"] = resolve_citations_server_side(patient_id, cached_ids)
                     break
 
-    compact = [
-        {
-            "id": f["id"],
-            "document_id": f.get("document_id"),
-            "category": f["category"],
-            "name": f["name"],
-            "value": f.get("value"),
-            "unit": f.get("unit"),
-            "dosage": f.get("dosage"),
-            "frequency": f.get("frequency"),
-            "date": f.get("event_date") or (f.get("document") or {}).get("document_date") or "unknown",
-            "hospital": (f.get("document") or {}).get("hospital_name"),
-            "source_text": f.get("source_text"),
-            "status": f.get("verification_status"),
-            "document": (f.get("document") or {}).get("filename"),
-            "page": f.get("source_page"),
-        }
-        for f in selected_facts
-    ]
+    compact = compact_structured_facts(selected_facts)
 
     compact_visits = [
         {
@@ -451,7 +400,7 @@ def ask_patient_chat(
             f"<<<PATIENT_FACTS_START>>>\n{json.dumps(compact)}\n<<<PATIENT_FACTS_END>>>\n\n"
             f"<<<DOCUMENT_PAGES_START>>>\n{json.dumps(selected_pages)}\n<<<DOCUMENT_PAGES_END>>>"
         )
-        chat_model = "gemini-3.5-flash-lite" if caller_role == "patient" else "gemini-3.5-flash"
+        chat_model = (get_settings().GEMINI_MODEL or "gemini-3.5-flash").strip()
         parsed, _ = generate_structured_json(
             system_instruction=load_prompt("clinical_chat_v1.txt"),
             contents=prompt_body,
@@ -469,7 +418,7 @@ def ask_patient_chat(
         direct_answer = parsed.direct_answer
         if not citations and "do not contain" not in direct_answer.lower():
             # Enforce evidence-first invariant: if zero valid citations exist, no ungrounded answer
-            direct_answer = "The uploaded records do not contain verified evidence to answer this question."
+            direct_answer = "The uploaded records do not contain this information."
 
         answer_obj = {
             "direct_answer": direct_answer,

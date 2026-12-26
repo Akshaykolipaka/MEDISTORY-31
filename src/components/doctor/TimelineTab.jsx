@@ -75,6 +75,8 @@ function formatFactSummary(item) {
   if (item.value) extras.push(`${item.value}${item.unit ? ` ${item.unit}` : ''}`)
   if (item.dosage) extras.push(item.dosage)
   if (item.frequency) extras.push(item.frequency)
+  const organs = Array.isArray(item.affected_body_parts) ? item.affected_body_parts.filter(Boolean) : []
+  if (organs.length) extras.push(organs.join(', '))
   if (extras.length === 0) return item.name
   return `${item.name} — ${extras.join(' · ')}`
 }

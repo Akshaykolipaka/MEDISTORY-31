@@ -4,6 +4,6 @@ from pathlib import Path
 PROMPTS_DIR = Path(__file__).resolve().parent
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=32)
 def load_prompt(filename: str) -> str:
     return (PROMPTS_DIR / filename).read_text(encoding="utf-8")

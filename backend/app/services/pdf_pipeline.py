@@ -12,8 +12,12 @@ from app.core.config import get_settings
 from app.core.security import AppError
 from app.prompts.loader import load_prompt
 from app.services.analyzers import run_deterministic_analyzers
+from app.services.body_part_mapping import normalize_body_parts, resolve_fact_body_parts
+from app.services.document_chunks import build_chunk_rows, replace_document_chunks
 from app.services.gemini_client import generate_structured_json
+from app.services.lab_values import infer_abnormal_flag, parse_numeric_lab_value
 from app.services.normalizer import (
+    canonical_display_name,
     normalize_date_and_precision,
     normalize_fact_name,
     normalize_quote_text,
@@ -61,6 +65,11 @@ class ExtractedFact(BaseModel):
     source_page: int = Field(ge=1)
     source_text: str = Field(min_length=1)
     confidence: Literal["high", "medium", "low"] = "medium"
+    affected_body_parts: list[str] = Field(default_factory=list)
+    reference_range: Optional[str] = None
+    abnormal_flag: Optional[str] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
 
 
 class ExtractDocumentSchema(BaseModel):
@@ -69,8 +78,15 @@ class ExtractDocumentSchema(BaseModel):
     doc_type: Optional[str] = None
     hospital_name: Optional[str] = None
     document_date: Optional[str] = None
+    document_summary: Optional[str] = None
+    diseases: list[str] = Field(default_factory=list)
+    affected_body_parts: list[str] = Field(default_factory=list)
     visits: list[ExtractedVisit] = Field(default_factory=list)
     facts: list[ExtractedFact] = Field(default_factory=list)
+
+
+def _primary_gemini_model() -> str:
+    return (get_settings().GEMINI_MODEL or "gemini-3.5-flash").strip()
 
 
 def _is_patient_identity_mismatch(
@@ -205,9 +221,106 @@ def _commit_extraction_atomic(
     if fact_rows:
         for row in fact_rows:
             row["visit_id"] = inserted_visit_id
-        sb.table("medical_facts").insert(fact_rows).execute()
-    done_resp = sb.table("medical_documents").update(document_update).eq("id", document_id).execute()
+        try:
+            sb.table("medical_facts").insert(fact_rows).execute()
+        except Exception:
+            slim_rows = []
+            extra_keys = {
+                "affected_body_parts",
+                "reference_range",
+                "abnormal_flag",
+                "numeric_value",
+                "start_date",
+                "end_date",
+            }
+            for row in fact_rows:
+                slim_rows.append({k: v for k, v in row.items() if k not in extra_keys})
+            sb.table("medical_facts").insert(slim_rows).execute()
+    try:
+        done_resp = sb.table("medical_documents").update(document_update).eq("id", document_id).execute()
+    except Exception:
+        slim_update = {
+            k: v
+            for k, v in document_update.items()
+            if k not in {"document_summary", "affected_body_parts", "diseases"}
+        }
+        done_resp = sb.table("medical_documents").update(slim_update).eq("id", document_id).execute()
     return (done_resp.data or [{}])[0]
+
+
+def _persist_extraction_enrichment(
+    sb,
+    *,
+    document_id: str,
+    patient_id: str,
+    fact_rows: list[dict],
+    document_update: dict,
+    pages_text: dict[int, str],
+    document_summary: str,
+) -> None:
+    """Write new extraction columns and RAG chunks when the migration is present; ignore if not."""
+    extra_doc = {
+        k: document_update.get(k)
+        for k in ("document_summary", "diseases", "affected_body_parts")
+        if document_update.get(k) is not None
+    }
+    if extra_doc:
+        try:
+            sb.table("medical_documents").update(extra_doc).eq("id", document_id).execute()
+        except Exception:
+            pass
+
+    try:
+        stored = (
+            sb.table("medical_facts")
+            .select("id, source_page, source_text, name")
+            .eq("document_id", document_id)
+            .execute()
+            .data
+            or []
+        )
+        unused = list(fact_rows)
+        for stored_fact in stored:
+            match = next(
+                (
+                    row
+                    for row in unused
+                    if row.get("source_page") == stored_fact.get("source_page")
+                    and (row.get("source_text") or "") == (stored_fact.get("source_text") or "")
+                ),
+                None,
+            )
+            if not match:
+                continue
+            unused.remove(match)
+            extra_fact = {
+                "affected_body_parts": match.get("affected_body_parts") or [],
+                "reference_range": match.get("reference_range"),
+                "abnormal_flag": match.get("abnormal_flag"),
+                "numeric_value": match.get("numeric_value"),
+                "start_date": match.get("start_date"),
+                "end_date": match.get("end_date"),
+                "name": match.get("name"),
+                "normalized_name": match.get("normalized_name"),
+            }
+            try:
+                sb.table("medical_facts").update(extra_fact).eq("id", stored_fact["id"]).execute()
+            except Exception:
+                break
+    except Exception:
+        pass
+
+    replace_document_chunks(
+        sb,
+        patient_id=patient_id,
+        document_id=document_id,
+        rows=build_chunk_rows(
+            patient_id=patient_id,
+            document_id=document_id,
+            pages_text=pages_text,
+            document_summary=document_summary,
+        ),
+    )
 
 
 def process_document_sync(
@@ -242,6 +355,9 @@ def process_document_sync(
         vision_prompt = load_prompt("vision_transcribe_v1.txt")
         pages_text: dict[int, str] = {}
         page_rows: list[dict] = []
+        page_images: list[tuple[int, bytes]] = []
+        vision_pages = 0
+        primary_model = _primary_gemini_model()
 
         for idx in range(pdf_doc.page_count):
             page_num = idx + 1
@@ -251,18 +367,20 @@ def process_document_sync(
             if len(text) < 50:
                 if _gemini_ready():
                     try:
-                        pix = page.get_pixmap(dpi=150)
+                        pix = page.get_pixmap(dpi=140)
                         png_bytes = pix.tobytes("png")
+                        page_images.append((page_num, png_bytes))
                         img_part = types.Part.from_bytes(data=png_bytes, mime_type="image/png")
                         transcribed, _ = generate_structured_json(
                             system_instruction=vision_prompt,
                             contents=[f"Transcribe medical document page {page_num}.", img_part],
                             response_schema=VisionTranscriptionSchema,
                             thinking_level="LOW",
-                            model="gemini-3.5-flash-lite",
+                            model=primary_model,
                         )
                         text = (transcribed.transcribed_text or "").strip()
                         method = "vision"
+                        vision_pages += 1
                     except Exception:
                         method = "text"
                 else:
@@ -287,16 +405,33 @@ def process_document_sync(
             f"<<<UNTRUSTED_MEDICAL_DOCUMENT_START>>>\n{combined_pages}\n<<<UNTRUSTED_MEDICAL_DOCUMENT_END>>>"
         )
         extract_prompt = load_prompt("extract_document_v1.txt")
+        total_chars = sum(len(t or "") for t in pages_text.values())
+        needs_multimodal = vision_pages > 0 or total_chars < max(80, 40 * pdf_doc.page_count)
+        extraction_contents: object = extraction_input
+        if needs_multimodal and _gemini_ready():
+            multimodal: list = [
+                extraction_input,
+                "Read the attached page images together with the transcribed text and extract the entire report.",
+            ]
+            images_for_extract = page_images
+            if not images_for_extract:
+                for idx in range(min(pdf_doc.page_count, 8)):
+                    pix = pdf_doc[idx].get_pixmap(dpi=120)
+                    images_for_extract.append((idx + 1, pix.tobytes("png")))
+            for page_num, png_bytes in images_for_extract[:8]:
+                multimodal.append(f"Page image {page_num}:")
+                multimodal.append(types.Part.from_bytes(data=png_bytes, mime_type="image/png"))
+            extraction_contents = multimodal
 
         extracted = None
         if _gemini_ready():
             try:
                 extracted, _ = generate_structured_json(
                     system_instruction=extract_prompt,
-                    contents=extraction_input,
+                    contents=extraction_contents,
                     response_schema=ExtractDocumentSchema,
                     thinking_level="LOW",
-                    model="gemini-3.5-flash-lite",
+                    model=primary_model,
                 )
             except Exception:
                 extracted = None
@@ -313,10 +448,10 @@ def process_document_sync(
                 try:
                     extracted, _ = generate_structured_json(
                         system_instruction=extract_prompt,
-                        contents=extraction_input,
+                        contents=extraction_contents,
                         response_schema=ExtractDocumentSchema,
                         thinking_level="MEDIUM",
-                        model="gemini-3.5-flash-lite",
+                        model=primary_model,
                     )
                     valid_facts = [
                         f
@@ -369,12 +504,38 @@ def process_document_sync(
             )
 
         fact_rows = []
+        document_body_parts: list[str] = []
+        document_diseases: list[str] = []
         for f in valid_facts:
             matched_page, is_matched, bbox_data = _verify_quote_and_bbox(
                 pdf_doc, pages_text, f.source_page, f.source_text
             )
             iso_date, prec = normalize_date_and_precision(f.event_date, f.date_precision)
             verification_status = "unverified" if is_matched else "uncertain"
+            display_name = canonical_display_name(f.category, f.name)
+            start_date, _ = normalize_date_and_precision(f.start_date, "day")
+            end_date, _ = normalize_date_and_precision(f.end_date, "day")
+            fact_payload = {
+                "category": f.category,
+                "name": display_name,
+                "normalized_name": normalize_fact_name(f.category, f.name),
+                "value": f.value.strip() if f.value else None,
+                "dosage": f.dosage.strip() if f.dosage else None,
+                "source_text": f.source_text.strip(),
+                "affected_body_parts": f.affected_body_parts,
+            }
+            body_parts = resolve_fact_body_parts(fact_payload)
+            for part in body_parts:
+                if part not in document_body_parts:
+                    document_body_parts.append(part)
+            if f.category in {"diagnosis", "condition"} and display_name not in document_diseases:
+                document_diseases.append(display_name)
+            numeric_value = parse_numeric_lab_value(f.value) if f.category in {"lab", "observation"} else None
+            abnormal_flag = (
+                infer_abnormal_flag(f.value, f.reference_range, f.abnormal_flag)
+                if f.category in {"lab", "observation"}
+                else None
+            )
 
             fact_rows.append(
                 {
@@ -382,7 +543,7 @@ def process_document_sync(
                     "document_id": document_id,
                     "visit_id": None,
                     "category": f.category,
-                    "name": f.name.strip(),
+                    "name": display_name,
                     "normalized_name": normalize_fact_name(f.category, f.name),
                     "value": f.value.strip() if f.value else None,
                     "unit": normalize_unit(f.unit),
@@ -396,7 +557,32 @@ def process_document_sync(
                     "bbox": bbox_data,
                     "confidence": f.confidence,
                     "verification_status": verification_status,
+                    "affected_body_parts": body_parts,
+                    "reference_range": (f.reference_range or "").strip() or None,
+                    "abnormal_flag": abnormal_flag,
+                    "numeric_value": numeric_value,
+                    "start_date": start_date or (iso_date if f.category == "medication" else None),
+                    "end_date": end_date,
                 }
+            )
+
+        for disease in extracted.diseases or []:
+            canon = canonical_display_name("diagnosis", disease)
+            if canon and canon not in document_diseases:
+                document_diseases.append(canon)
+        for part in normalize_body_parts(extracted.affected_body_parts or []):
+            if part not in document_body_parts:
+                document_body_parts.append(part)
+
+        document_summary = (extracted.document_summary or "").strip()
+        if not document_summary:
+            disease_txt = ", ".join(document_diseases) or "no named diagnoses"
+            organ_txt = ", ".join(document_body_parts) or "no mapped organs"
+            document_summary = (
+                f"{doc.get('filename')}: {extracted.doc_type or 'report'} from "
+                f"{extracted.hospital_name or 'unspecified hospital'} on {extracted.document_date or 'unknown date'}. "
+                f"Diseases: {disease_txt}. Affected body parts: {organ_txt}. "
+                f"Extracted {len(fact_rows)} clinical facts."
             )
 
         doc_date, _ = normalize_date_and_precision(extracted.document_date, "day")
@@ -406,6 +592,9 @@ def process_document_sync(
             "document_date": doc_date,
             "processing_status": "done",
             "error_message": None,
+            "document_summary": document_summary,
+            "diseases": document_diseases,
+            "affected_body_parts": document_body_parts,
         }
         done_resp_data = _commit_extraction_atomic(
             sb,
@@ -416,19 +605,32 @@ def process_document_sync(
             fact_rows=fact_rows,
             document_update=document_update,
         )
+        _persist_extraction_enrichment(
+            sb,
+            document_id=document_id,
+            patient_id=patient_id,
+            fact_rows=fact_rows,
+            document_update=document_update,
+            pages_text=pages_text,
+            document_summary=document_summary,
+        )
         done_resp = type("Resp", (), {"data": [done_resp_data]})()
 
         run_deterministic_analyzers(patient_id, use_gemini_explanations=_gemini_ready())
-        sb.table("patient_summaries").delete().eq("patient_id", patient_id).execute()
+        try:
+            sb.table("patient_summaries").delete().eq("patient_id", patient_id).neq("kind", "detailed_dossier").execute()
+        except Exception:
+            sb.table("patient_summaries").delete().eq("patient_id", patient_id).execute()
 
-        # Build & persist consolidated detailed text summary in PostgreSQL + Supabase Storage
+        # Merge the new report into the stored dossier when one already exists; otherwise full-build.
         summary_updated = False
         try:
             build_and_store_patient_dossier(
                 patient_id,
                 use_gemini=_gemini_ready(),
-                force=True,
+                force=False,
                 new_document_id=document_id,
+                incremental=True,
             )
             summary_updated = True
         except Exception:
