@@ -24,7 +24,11 @@ function manifestFor(sex) {
 export function loadStudioAtlas(sex) {
   if (atlasCache.has(sex)) return Promise.resolve(atlasCache.get(sex))
   if (atlasInflight.has(sex)) return atlasInflight.get(sex)
-  const promise = fetch(manifestFor(sex))
+  const manifest = manifestFor(sex)
+  const promise = fetch(manifest)
+    // Retry once: the first request for the atlas was occasionally cancelled
+    // (net::ERR_ABORTED) on a fresh visit, which left the viewer on its error card.
+    .catch(() => new Promise((resolve) => setTimeout(resolve, 200)).then(() => fetch(manifest)))
     .then((response) => {
       if (!response.ok) throw new Error('Catalogue unavailable')
       return response.json()
