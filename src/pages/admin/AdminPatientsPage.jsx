@@ -4,6 +4,7 @@ import { AppShell } from '../../components/layout/AppShell'
 import { ADMIN_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
+import { DatePicker } from '../../components/ui/DatePicker'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 
 export function AdminPatientsPage() {
@@ -144,12 +145,12 @@ export function AdminPatientsPage() {
                 <label htmlFor="pat-dob" className="block text-xs font-medium text-ink mb-1">
                   Date of birth
                 </label>
-                <input
+                <DatePicker
                   id="pat-dob"
-                  type="date"
+                  aria-label="Date of birth"
+                  placeholder="Select date of birth"
                   value={form.date_of_birth}
-                  onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })}
-                  className="input-ios"
+                  onChange={(iso) => setForm({ ...form, date_of_birth: iso })}
                 />
               </div>
               <div>

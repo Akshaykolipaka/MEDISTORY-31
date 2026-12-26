@@ -3,6 +3,7 @@ import { Check, Edit3, Save, UserCheck, X } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { useAuth } from '../../context/AuthContext'
+import { DatePicker } from '../../components/ui/DatePicker'
 import { useToast } from '../../context/ToastContext'
 import { apiRequest } from '../../lib/api'
 import { supabase } from '../../lib/supabase'
@@ -218,12 +219,12 @@ export function ProfilePage() {
                   <label htmlFor="profile-dob" className="block text-xs font-semibold text-primary-navy">
                     Date of Birth
                   </label>
-                  <input
+                  <DatePicker
                     id="profile-dob"
-                    type="date"
+                    aria-label="Date of birth"
+                    placeholder="Select date of birth"
                     value={form.date_of_birth}
-                    onChange={(e) => setForm((prev) => ({ ...prev, date_of_birth: e.target.value }))}
-                    className="w-full rounded-xl border border-[#DCD5B9] bg-[#FFFDF5] px-3 py-2.5 text-sm text-ink focus:border-[#1525A8] focus:outline-none"
+                    onChange={(iso) => setForm((prev) => ({ ...prev, date_of_birth: iso }))}
                   />
                 </div>
 

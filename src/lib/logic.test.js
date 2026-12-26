@@ -1603,3 +1603,81 @@ test('uniqueDocumentCitations shows one pill when several medications share a do
   assert.equal(uniqueDocumentCitations([]).length, 0)
   assert.equal(uniqueDocumentCitations(null).length, 0)
 })
+
+// ---- Past-only DatePicker helpers ----
+import {
+  buildMonthGrid,
+  canGoNext,
+  clampView,
+  formatDisplayDate,
+  listMonths,
+  listYears,
+  normalizeValue,
+  resolveMaxDate,
+  shiftMonth,
+} from './datePicker.js'
+
+test('datePicker: maxDate never exceeds local today and future values are rejected', () => {
+  const today = '2026-12-27'
+  assert.equal(resolveMaxDate(undefined, today), today)
+  assert.equal(resolveMaxDate('2030-01-01', today), today)
+  assert.equal(resolveMaxDate('2020-05-05', today), '2020-05-05')
+  assert.equal(normalizeValue('2026-12-27', { today }), '2026-12-27')
+  assert.equal(normalizeValue('2026-12-28', { today }), '')
+  assert.equal(normalizeValue('2027-01-01', { today }), '')
+  assert.equal(normalizeValue('2026-02-30', { today }), '')
+  assert.equal(normalizeValue('not-a-date', { today }), '')
+  assert.equal(normalizeValue('', { today }), '')
+  assert.equal(normalizeValue('1919-12-31', { today }), '')
+  assert.equal(normalizeValue('1920-01-01', { today }), '1920-01-01')
+})
+
+test('datePicker: year dropdown lists maxYear down to minYear with no future years', () => {
+  const years = listYears({ today: '2026-12-27' })
+  assert.equal(years[0], 2026)
+  assert.equal(years[years.length - 1], 1920)
+  assert.equal(years.length, 2026 - 1920 + 1)
+  assert.ok(years.every((y) => y <= 2026))
+  assert.ok(!years.includes(2027))
+})
+
+test('datePicker: future months of the current year are excluded and views clamp', () => {
+  const today = '2026-06-15'
+  assert.deepEqual(listMonths(2026, { today }), [1, 2, 3, 4, 5, 6])
+  assert.equal(listMonths(2025, { today }).length, 12)
+  assert.deepEqual(clampView(2026, 11, { today }), { year: 2026, month: 6 })
+  assert.deepEqual(clampView(2029, 3, { today }), { year: 2026, month: 3 })
+  assert.deepEqual(clampView(2029, 9, { today }), { year: 2026, month: 6 })
+  assert.deepEqual(clampView(1900, 5, { today }), { year: 1920, month: 5 })
+  assert.deepEqual(shiftMonth(2026, 6, 1, { today }), { year: 2026, month: 6 })
+  assert.deepEqual(shiftMonth(2026, 1, -1, { today }), { year: 2025, month: 12 })
+  assert.equal(canGoNext(2026, 6, { today }), false)
+  assert.equal(canGoNext(2026, 5, { today }), true)
+})
+
+test('datePicker: days after today in the current month are disabled; grid is 7 columns', () => {
+  const today = '2026-12-27'
+  const grid = buildMonthGrid(2026, 12, { today, value: '2026-12-10' })
+  assert.equal(grid.length % 7, 0)
+  const days = grid.filter(Boolean)
+  assert.equal(days.length, 31)
+  assert.equal(days.find((c) => c.day === 27).disabled, false)
+  assert.equal(days.find((c) => c.day === 27).isToday, true)
+  assert.equal(days.find((c) => c.day === 28).disabled, true)
+  assert.equal(days.find((c) => c.day === 31).disabled, true)
+  assert.equal(days.find((c) => c.day === 10).isSelected, true)
+  const futureView = buildMonthGrid(2027, 3, { today })
+  assert.ok(futureView.filter(Boolean).every((c) => c.iso.startsWith('2026-03')))
+  const futureMonthView = buildMonthGrid(2027, 12, { today: '2026-06-15' })
+  assert.ok(futureMonthView.filter(Boolean).every((c) => c.iso.startsWith('2026-06')))
+  assert.ok(futureMonthView.filter(Boolean).filter((c) => c.day > 15).every((c) => c.disabled))
+  const past = buildMonthGrid(2020, 2, { today })
+  assert.ok(past.filter(Boolean).every((c) => !c.disabled))
+  assert.equal(past.filter(Boolean).length, 29)
+})
+
+test('datePicker: display format is safe and readable', () => {
+  assert.equal(formatDisplayDate('2026-12-27'), '27 Dec 2026')
+  assert.equal(formatDisplayDate('2026-13-01'), '')
+  assert.equal(formatDisplayDate(''), '')
+})

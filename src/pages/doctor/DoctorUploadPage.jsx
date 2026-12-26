@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DatePicker } from '../../components/ui/DatePicker'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
@@ -341,12 +342,11 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
                   onChange={(e) => setNewPatientForm({ ...newPatientForm, full_name: e.target.value })}
                   className="input-ios py-2 min-h-[38px] sm:col-span-2"
                 />
-                <input
-                  type="date"
+                <DatePicker
                   aria-label="Date of birth"
+                  placeholder="Date of birth"
                   value={newPatientForm.date_of_birth}
-                  onChange={(e) => setNewPatientForm({ ...newPatientForm, date_of_birth: e.target.value })}
-                  className="input-ios py-2 min-h-[38px]"
+                  onChange={(iso) => setNewPatientForm({ ...newPatientForm, date_of_birth: iso })}
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input

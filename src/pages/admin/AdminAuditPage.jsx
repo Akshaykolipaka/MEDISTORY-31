@@ -5,6 +5,7 @@ import { ADMIN_NAV } from '../../lib/nav'
 import { apiDownload, apiRequest } from '../../lib/api'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { useToast } from '../../context/ToastContext'
+import { DatePicker } from '../../components/ui/DatePicker'
 
 const ACTION_TYPES = [
   { id: '', label: 'All actions' },
@@ -116,24 +117,24 @@ export function AdminAuditPage() {
               <label htmlFor="audit-from" className="block text-xs font-medium text-ink mb-1">
                 From
               </label>
-              <input
+              <DatePicker
                 id="audit-from"
-                type="date"
+                aria-label="From date"
+                placeholder="From date"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="input-ios w-full"
+                onChange={(iso) => setDateFrom(iso)}
               />
             </div>
             <div className="min-w-0">
               <label htmlFor="audit-to" className="block text-xs font-medium text-ink mb-1">
                 To
               </label>
-              <input
+              <DatePicker
                 id="audit-to"
-                type="date"
+                aria-label="To date"
+                placeholder="To date"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="input-ios w-full"
+                onChange={(iso) => setDateTo(iso)}
               />
             </div>
             <button type="submit" className="btn-ios-primary w-full sm:w-auto px-6">

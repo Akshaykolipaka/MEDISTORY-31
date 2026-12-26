@@ -1,4 +1,5 @@
 import { Calendar, Sparkles, Stethoscope } from 'lucide-react'
+import { DatePicker } from '../ui/DatePicker'
 
 export const BODY_AREA_PILLS = [
   { id: 'heart', label: 'Heart & Vessels' },
@@ -120,12 +121,11 @@ export function UploadDescriptionFields({
             <Calendar className="h-3 w-3 text-[#1525A8]" />
             Report Date <span className="font-normal text-[#535775]">(optional)</span>
           </label>
-          <input
-            type="date"
+          <DatePicker
+            aria-label="Report date"
             disabled={disabled}
             value={current.documentDate}
-            onChange={(e) => onChange?.({ ...current, documentDate: e.target.value })}
-            className="w-full rounded-xl border border-[#D4CCB0] bg-white px-3 py-2 text-xs text-[#141748] focus:border-[#1525A8] focus:outline-none focus:ring-2 focus:ring-[#1525A8]/15 disabled:opacity-60 min-h-[38px]"
+            onChange={(iso) => onChange?.({ ...current, documentDate: iso })}
           />
           <p className="mt-1 text-[10px] text-[#535775]">
             Leave blank to auto-detect from PDF.
