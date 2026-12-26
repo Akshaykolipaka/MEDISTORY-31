@@ -5,8 +5,8 @@
 
 export const WORKSPACE_LOADER_BPM = 72
 export const WORKSPACE_LOADER_CYCLE_MS = 60000 / WORKSPACE_LOADER_BPM
-export const WORKSPACE_LOADER_MIN_MS = 980
-export const WORKSPACE_LOADER_FADE_MS = 280
+export const WORKSPACE_LOADER_MIN_MS = 960
+export const WORKSPACE_LOADER_FADE_MS = 160
 export const WORKSPACE_LOADER_SWEEP_CYCLES = 1.42
 
 function gaussian(phase, center, width, amplitude) {

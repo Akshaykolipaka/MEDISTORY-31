@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { warmBackend } from '../lib/api'
 import { ArrowDown, Upload } from 'lucide-react'
 import { MedistoryLogo } from '../components/ui/MedistoryLogo'
 import { VoiceTriggerButton } from '../components/ui/VoiceTriggerButton'
@@ -41,6 +42,10 @@ export function LandingPage() {
   const [heartHovered, setHeartHovered] = useState(false)
   const heroStageRef = useRef(null)
   const { scrollTo } = useLandingLenis({ paused: modalOpen, reducedMotion })
+
+  useEffect(() => {
+    warmBackend()
+  }, [])
 
   const handleAnchor = useCallback(
     (e, selector) => {

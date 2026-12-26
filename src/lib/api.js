@@ -1,5 +1,6 @@
 import { firebaseAuth } from './firebase'
 import { supabase } from './supabase'
+import { shouldStartBackendWarmup } from './backendWarmup'
 
 const HOSTNAME = typeof window !== 'undefined' ? window.location.hostname : ''
 
@@ -18,12 +19,30 @@ const ENV_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
 const IS_HOSTED = Boolean(HOSTNAME) && !IS_LOCAL_HOST && !IS_PRIVATE_LAN
 
-let warmStarted = false
-export function warmBackend() {
-  if (warmStarted || IS_LOCAL_HOST || IS_PRIVATE_LAN || !ENV_BASE) return
-  warmStarted = true
+let lastWarmAt = 0
+let warmInFlight = false
+
+export function warmBackend({ force = false } = {}) {
+  if (IS_LOCAL_HOST || IS_PRIVATE_LAN || !ENV_BASE) return
+  if (
+    !shouldStartBackendWarmup({
+      lastWarmAt,
+      now: Date.now(),
+      force,
+      inFlight: warmInFlight,
+    })
+  ) {
+    return
+  }
+
+  lastWarmAt = Date.now()
+  warmInFlight = true
   const headers = ENV_BASE.includes('ngrok') ? { 'ngrok-skip-browser-warning': 'true' } : {}
-  fetch(`${ENV_BASE}/health`, { method: 'GET', headers, mode: 'cors' }).catch(() => {})
+  fetch(`${ENV_BASE}/health`, { method: 'GET', headers, mode: 'cors' })
+    .catch(() => {})
+    .finally(() => {
+      warmInFlight = false
+    })
 }
 
 let activeApiBase = IS_HOSTED ? ENV_BASE : LOCAL_CANDIDATES[0]

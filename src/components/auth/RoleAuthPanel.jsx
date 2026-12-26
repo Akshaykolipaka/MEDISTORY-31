@@ -19,7 +19,8 @@ import {
   UserRound,
 } from 'lucide-react'
 import { firebaseAuth, googleProvider, isFirebaseConfigured } from '../../lib/firebase'
-import { apiRequest } from '../../lib/api'
+import { apiRequest, warmBackend } from '../../lib/api'
+import { OAUTH_INTENT_KEY, profileFromOnboard } from '../../lib/backendWarmup'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { roleHomePath } from './ProtectedRoute'
@@ -54,8 +55,6 @@ export const ROLE_OPTIONS = [
     icon: ShieldCheck,
   },
 ]
-
-const OAUTH_INTENT_KEY = 'medistory_firebase_oauth_intent'
 
 const SPRING_PILL = { type: 'spring', stiffness: 420, damping: 34, mass: 0.72 }
 const EASE_OUT = [0.23, 1, 0.32, 1]
@@ -170,7 +169,7 @@ export function RoleAuthPanel({
   const [submitting, setSubmitting] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const { profile, refreshProfile, signOut, beginWorkspaceHandoff, endWorkspaceHandoff } = useAuth()
+  const { profile, refreshProfile, applyProfile, signOut, beginWorkspaceHandoff, endWorkspaceHandoff } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
 
@@ -186,9 +185,24 @@ export function RoleAuthPanel({
     let active = true
     getRedirectResult(firebaseAuth)
       .then(async (result) => {
-        if (!active || !result?.user) return
+        if (!active) return
+        if (!result?.user) {
+          let pendingIntent = false
+          try {
+            pendingIntent = Boolean(sessionStorage.getItem(OAUTH_INTENT_KEY))
+            if (pendingIntent) sessionStorage.removeItem(OAUTH_INTENT_KEY)
+          } catch {
+            pendingIntent = false
+          }
+          if (pendingIntent && firebaseAuth.currentUser) {
+            const token = await firebaseAuth.currentUser.getIdToken()
+            void refreshProfile(token)
+          }
+          return
+        }
         setGoogleLoading(true)
         beginWorkspaceHandoff('Checking clinical vitals...')
+        warmBackend({ force: true })
         try {
           let intendedRole = 'patient'
           let intendedSpecialty = null
@@ -209,16 +223,18 @@ export function RoleAuthPanel({
 
           const token = await result.user.getIdToken()
           beginWorkspaceHandoff('Checking clinical vitals...')
-          const onboarded = await apiRequest('/auth/onboard', {
-            method: 'POST',
-            body: {
-              role: intendedRole,
-              full_name: result.user.displayName || '',
-              specialty: intendedSpecialty,
-            },
-            accessToken: token,
-          })
-          const me = await refreshProfile(token)
+          const onboarded = profileFromOnboard(
+            await apiRequest('/auth/onboard', {
+              method: 'POST',
+              body: {
+                role: intendedRole,
+                full_name: result.user.displayName || '',
+                specialty: intendedSpecialty,
+              },
+              accessToken: token,
+            })
+          )
+          const me = applyProfile(onboarded)
           if (!active) return
           if (!me) {
             endWorkspaceHandoff()
@@ -244,7 +260,7 @@ export function RoleAuthPanel({
     return () => {
       active = false
     }
-  }, [beginWorkspaceHandoff, endWorkspaceHandoff, navigate, refreshProfile, safeRedirect, signOut, toast])
+  }, [applyProfile, beginWorkspaceHandoff, endWorkspaceHandoff, navigate, refreshProfile, safeRedirect, signOut, toast])
 
   useEffect(() => {
     if (autoRedirectIfAuthenticated && !submitting && !googleLoading && profile?.role && !errorMsg) {
@@ -280,6 +296,7 @@ export function RoleAuthPanel({
     }
 
     setSubmitting(true)
+    warmBackend({ force: true })
     try {
       if (!isFirebaseConfigured) {
         setErrorMsg('Firebase is not configured. Copy .env.example to .env, add VITE_FIREBASE_API_KEY, and restart the Vite server.')
@@ -294,16 +311,18 @@ export function RoleAuthPanel({
           await updateProfile(cred.user, { displayName: cleanName })
         }
         const token = await cred.user.getIdToken(true)
-        const onboarded = await apiRequest('/auth/onboard', {
-          method: 'POST',
-          body: {
-            role: selectedRole,
-            full_name: cleanName,
-            specialty: selectedRole === 'doctor' ? specialty.trim() : null,
-          },
-          accessToken: token,
-        })
-        const me = await refreshProfile(token)
+        const onboarded = profileFromOnboard(
+          await apiRequest('/auth/onboard', {
+            method: 'POST',
+            body: {
+              role: selectedRole,
+              full_name: cleanName,
+              specialty: selectedRole === 'doctor' ? specialty.trim() : null,
+            },
+            accessToken: token,
+          })
+        )
+        const me = applyProfile(onboarded)
         if (!me) {
           endWorkspaceHandoff()
           setErrorMsg('Account created, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
@@ -365,6 +384,7 @@ export function RoleAuthPanel({
     }
 
     setGoogleLoading(true)
+    warmBackend({ force: true })
     try {
       if (!isFirebaseConfigured) {
         setErrorMsg('Firebase is not configured. Copy .env.example to .env, add VITE_FIREBASE_API_KEY, and restart the Vite server.')
@@ -387,20 +407,27 @@ export function RoleAuthPanel({
       const cred = await signInWithPopup(firebaseAuth, googleProvider)
       beginWorkspaceHandoff('Checking clinical vitals...')
       const token = await cred.user.getIdToken()
-      const onboarded = await apiRequest('/auth/onboard', {
-        method: 'POST',
-        body: {
-          role: selectedRole,
-          full_name: cred.user.displayName || '',
-          specialty: selectedRole === 'doctor' ? specialty.trim() : null,
-        },
-        accessToken: token,
-      })
-      const me = await refreshProfile(token)
+      const onboarded = profileFromOnboard(
+        await apiRequest('/auth/onboard', {
+          method: 'POST',
+          body: {
+            role: selectedRole,
+            full_name: cred.user.displayName || '',
+            specialty: selectedRole === 'doctor' ? specialty.trim() : null,
+          },
+          accessToken: token,
+        })
+      )
+      const me = applyProfile(onboarded)
       if (!me) {
         endWorkspaceHandoff()
         setErrorMsg('Signed in, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
         return
+      }
+      try {
+        sessionStorage.removeItem(OAUTH_INTENT_KEY)
+      } catch {
+        // ignore storage error
       }
       toast.success(`Signed in with Google as ${onboarded.role}.`)
       beginWorkspaceHandoff('Preparing your Medistory workspace...')

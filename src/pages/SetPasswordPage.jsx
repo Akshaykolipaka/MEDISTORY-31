@@ -4,6 +4,7 @@ import { Lock } from 'lucide-react'
 import { confirmPasswordReset } from 'firebase/auth'
 import { firebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { supabase } from '../lib/supabase'
+import { warmBackend } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { roleHomePath } from '../components/auth/ProtectedRoute'
@@ -33,6 +34,7 @@ export function SetPasswordPage({ mode = 'reset' }) {
     }
 
     setSubmitting(true)
+    warmBackend({ force: true })
     try {
       if (oobCode) {
         if (!isFirebaseConfigured) {

@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth'
 import { firebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { supabase } from '../lib/supabase'
 import { apiRequest } from '../lib/api'
+import { hasPendingOauthIntent } from '../lib/backendWarmup'
 import { useToast } from './ToastContext'
 
 const AuthContext = createContext(null)
@@ -19,6 +20,15 @@ export function AuthProvider({ children }) {
   const toast = useToast()
   const idleTimerRef = useRef(null)
   const inFlightRef = useRef({ token: null, promise: null })
+  const initialAuthEventRef = useRef(true)
+
+  const applyProfile = useCallback((me) => {
+    if (!me) return null
+    setProfile(me)
+    setProfileError(null)
+    setProfileLoading(false)
+    return me
+  }, [])
 
   const beginWorkspaceHandoff = useCallback((caption = 'Checking clinical vitals...') => {
     setHandoffCaption(caption)
@@ -95,14 +105,21 @@ export function AuthProvider({ children }) {
     const unsubscribeFirebase = isFirebaseConfigured
       ? onAuthStateChanged(firebaseAuth, async (fbUser) => {
           if (!active) return
+          const isInitialAuthEvent = initialAuthEventRef.current
+          initialAuthEventRef.current = false
           if (fbUser) {
             try {
               const token = await fbUser.getIdToken()
               if (!active) return
               setSession({ user: fbUser, access_token: token, provider: 'firebase' })
-              // Unblock the UI as soon as Firebase has a session. Profile loads in the background.
+              // Unblock the UI as soon as Firebase has a session. Profile loads in the background
+              // on session restore. Fresh Google/email sign-in hydrates from /auth/onboard or
+              // an explicit refreshProfile so we do not double-fetch /me during the handoff.
               setLoading(false)
-              void loadBackendProfile(token)
+              // Google redirect returns to /signin with a pending intent; onboard owns profile hydration.
+              if (isInitialAuthEvent && !hasPendingOauthIntent()) {
+                void loadBackendProfile(token)
+              }
             } catch (_err) {
               if (active) applySignedOut()
             }
@@ -117,7 +134,9 @@ export function AuthProvider({ children }) {
             setSession(sbSession)
             setLoading(false)
             if (sbSession?.access_token) {
-              void loadBackendProfile(sbSession.access_token)
+              if (isInitialAuthEvent) {
+                void loadBackendProfile(sbSession.access_token)
+              }
             } else {
               setProfile(null)
               setProfileError(null)
@@ -130,6 +149,7 @@ export function AuthProvider({ children }) {
       : (() => {
           supabase.auth.getSession().then(({ data }) => {
             if (!active) return
+            initialAuthEventRef.current = false
             const sbSession = data?.session || null
             setSession(sbSession)
             setLoading(false)
@@ -190,6 +210,7 @@ export function AuthProvider({ children }) {
     handoffCaption,
     beginWorkspaceHandoff,
     endWorkspaceHandoff,
+    applyProfile,
     refreshProfile: loadBackendProfile,
     signOut,
   }

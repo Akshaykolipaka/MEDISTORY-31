@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { warmBackend } from '../lib/api'
 import { MotionConfig, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft } from 'lucide-react'
 import { MedistoryLogo } from '../components/ui/MedistoryLogo'
@@ -14,6 +16,10 @@ export function SignInPage() {
   const safeRedirect = redirectParam && redirectParam.startsWith('/') ? redirectParam : null
   const roleParam = searchParams.get('role')
   const initialRole = ['patient', 'doctor', 'admin'].includes(roleParam) ? roleParam : 'doctor'
+
+  useEffect(() => {
+    warmBackend()
+  }, [])
 
   return (
     <MotionConfig reducedMotion="user">

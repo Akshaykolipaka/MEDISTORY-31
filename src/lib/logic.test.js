@@ -61,6 +61,8 @@ import {
 import {
   WORKSPACE_LOADER_BPM,
   WORKSPACE_LOADER_CYCLE_MS,
+  WORKSPACE_LOADER_FADE_MS,
+  WORKSPACE_LOADER_MIN_MS,
   heartbeatPulse,
   isProtectedWorkspacePath,
   isWorkspaceSessionReady,
@@ -69,6 +71,11 @@ import {
   shouldHoldWorkspaceLoader,
   workspaceLoaderCaption,
 } from './ecgWaveform.js'
+import {
+  BACKEND_WARM_TTL_MS,
+  profileFromOnboard,
+  shouldStartBackendWarmup,
+} from './backendWarmup.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -614,8 +621,10 @@ test('workspace loader holds through post-auth handoff and protected bootstrap',
 })
 
 test('workspace loader minimum hold and captions stay deterministic', () => {
-  assert.equal(remainingHoldMs(1000, 1400, 980), 580)
-  assert.equal(remainingHoldMs(1000, 2200, 980), 0)
+  assert.equal(WORKSPACE_LOADER_MIN_MS, 960)
+  assert.equal(WORKSPACE_LOADER_FADE_MS, 160)
+  assert.equal(remainingHoldMs(1000, 1400, WORKSPACE_LOADER_MIN_MS), 560)
+  assert.equal(remainingHoldMs(1000, 2200, WORKSPACE_LOADER_MIN_MS), 0)
   assert.equal(
     workspaceLoaderCaption({ handoffCaption: 'Checking clinical vitals...' }),
     'Checking clinical vitals...'
@@ -623,5 +632,53 @@ test('workspace loader minimum hold and captions stay deterministic', () => {
   assert.equal(
     workspaceLoaderCaption({ profile: { role: 'patient' } }),
     'Preparing your Medistory workspace...'
+  )
+})
+
+test('backend warmup starts immediately, coalesces in-flight pings, and rewarms after TTL', () => {
+  assert.equal(shouldStartBackendWarmup({ lastWarmAt: 0, now: 10_000 }), true)
+  assert.equal(
+    shouldStartBackendWarmup({ lastWarmAt: 10_000, now: 10_500, inFlight: true, force: true }),
+    false
+  )
+  assert.equal(
+    shouldStartBackendWarmup({
+      lastWarmAt: 10_000,
+      now: 10_000 + BACKEND_WARM_TTL_MS - 1,
+    }),
+    false
+  )
+  assert.equal(
+    shouldStartBackendWarmup({
+      lastWarmAt: 10_000,
+      now: 10_000 + BACKEND_WARM_TTL_MS,
+    }),
+    true
+  )
+  assert.equal(
+    shouldStartBackendWarmup({ lastWarmAt: 10_000, now: 10_500, force: true }),
+    true
+  )
+})
+
+test('profileFromOnboard reuses the onboard payload as the session profile', () => {
+  assert.equal(profileFromOnboard(null), null)
+  assert.deepEqual(
+    profileFromOnboard({
+      id: 'u1',
+      email: 'dr.meera@medistory-demo.org',
+      role: 'doctor',
+      full_name: 'Dr. Meera Nair',
+      specialty: 'Internal Medicine',
+      is_active: true,
+    }),
+    {
+      id: 'u1',
+      email: 'dr.meera@medistory-demo.org',
+      role: 'doctor',
+      full_name: 'Dr. Meera Nair',
+      specialty: 'Internal Medicine',
+      is_active: true,
+    }
   )
 })
