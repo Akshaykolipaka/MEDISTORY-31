@@ -18,7 +18,7 @@ services:
       - key: GEMINI_DAILY_LIMIT
         value: "200"
       - key: AI_USER_HOURLY_LIMIT
-        value: "20"
+        value: "80"
       - key: CORS_ORIGINS
         value: https://medistory-31.web.app,https://medistory-31.firebaseapp.com
       - key: SUPABASE_URL

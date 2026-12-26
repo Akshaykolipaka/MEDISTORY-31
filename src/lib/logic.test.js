@@ -104,6 +104,7 @@ import {
   documentReviewMeta,
   factsForDocument,
 } from './uploadReview.js'
+import { alreadyProcessed, shouldConfirmIdentity } from './processStatus.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -1133,4 +1134,16 @@ test('anatomyHighlightMatcher: Substructure chip clicks highlight exact substruc
     activeSubstructure: { id: 'ribcage', regionId: 'skeletal', layer: 'skeleton' },
   })
   assert.deepEqual(result.selectedPartIds.sort(), ['FJ3178', 'FJ3228', 'FJ3330'])
+})
+
+test('already processed reports skip re-analysis and identity warnings are recognized', () => {
+  assert.equal(alreadyProcessed({ processing_status: 'done' }), true)
+  assert.equal(alreadyProcessed({ processing_status: 'failed' }), false)
+  assert.equal(
+    shouldConfirmIdentity(
+      "Patient identity warning: document mentions 'Rohan', which differs from selected patient 'Akhil'. Confirm patient identity to proceed."
+    ),
+    true
+  )
+  assert.equal(shouldConfirmIdentity('Processing failed: TimeoutError'), false)
 })

@@ -222,7 +222,17 @@ def test_duplicate_upload_returns_existing_document(fake_sb, monkeypatch):
     assert len(fake_sb.store["medical_documents"]) == 1
 
 
+def test_already_processed_document_is_not_reanalysed(fake_sb, monkeypatch):
+    monkeypatch.setattr("app.services.pdf_pipeline.write_audit_log", lambda **_kwargs: None)
+    result = process_document_sync(document_id=DOC_EXISTING, actor_id="doctor", confirm_identity=True)
+    assert result["skipped"] is True
+    assert result["facts_count"] == 1
+    remaining = [row for row in fake_sb.store["medical_facts"] if row["id"] == FACT_KEEP]
+    assert remaining, "already processed facts must stay in the database"
+
+
 def test_extraction_failure_does_not_delete_existing_facts(fake_sb, monkeypatch):
+    fake_sb.store["medical_documents"][0]["processing_status"] = "uploaded"
     monkeypatch.setattr("app.services.pdf_pipeline.write_audit_log", lambda **_kwargs: None)
     with pytest.raises(Exception):
         process_document_sync(document_id=DOC_EXISTING, actor_id="doctor", confirm_identity=True)

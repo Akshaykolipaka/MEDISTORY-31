@@ -14,6 +14,7 @@ from app.services.summary_dossier_service import (
     build_and_store_patient_dossier,
     get_dossier_signed_url,
     get_or_build_detailed_dossier,
+    invalidate_patient_summaries,
 )
 
 router = APIRouter(tags=["analysis"])
@@ -146,7 +147,7 @@ def resolve_discrepancy(
         .execute()
         .data[0]
     )
-    sb.table("patient_summaries").delete().eq("patient_id", row["patient_id"]).execute()
+    invalidate_patient_summaries(sb, row["patient_id"], keep_dossier=False)
     try:
         build_and_store_patient_dossier(row["patient_id"], use_gemini=False, force=True)
     except Exception:
@@ -210,7 +211,7 @@ def resolve_missing_item(
         .execute()
         .data[0]
     )
-    sb.table("patient_summaries").delete().eq("patient_id", row["patient_id"]).execute()
+    invalidate_patient_summaries(sb, row["patient_id"], keep_dossier=False)
     try:
         build_and_store_patient_dossier(row["patient_id"], use_gemini=False, force=True)
     except Exception:

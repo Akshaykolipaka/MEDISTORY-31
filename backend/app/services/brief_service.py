@@ -6,6 +6,7 @@ from app.core.auth import get_supabase_admin
 from app.prompts.loader import load_prompt
 from app.services.compare_service import compute_facts_hash
 from app.services.gemini_client import generate_structured_json
+from app.services.summary_dossier_service import cached_summary_if_fresh, patient_data_version
 
 
 class BriefNarrativeSchema(BaseModel):
@@ -16,6 +17,10 @@ class BriefNarrativeSchema(BaseModel):
 def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = False) -> dict:
     """Assemble and cache the 5-Minute Patient Brief keyed by the current fact-set hash."""
     sb = get_supabase_admin()
+    if not force_regenerate:
+        fresh = cached_summary_if_fresh(sb, patient_id, "brief", "brief")
+        if fresh:
+            return fresh
 
     docs = (
         sb.table("medical_documents")
@@ -225,6 +230,7 @@ def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = Fals
         ],
         "date_of_latest_record": latest_record_date,
         "facts_hash": facts_hash,
+        "data_version": patient_data_version(sb, patient_id),
     }
 
     sb.table("patient_summaries").delete().eq("patient_id", patient_id).eq("kind", "brief").execute()

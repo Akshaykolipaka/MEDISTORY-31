@@ -193,6 +193,16 @@ def _image_filetype(raw_bytes: bytes) -> str | None:
         return "png"
     if raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
         return "webp"
+    if raw_bytes[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if raw_bytes[:2] == b"BM":
+        return "bmp"
+    if raw_bytes[:4] in (b"II*\x00", b"MM\x00*"):
+        return "tiff"
+    if len(raw_bytes) > 12 and raw_bytes[4:8] == b"ftyp":
+        brand = raw_bytes[8:16].lower()
+        if b"hei" in brand or b"mif1" in brand or b"msf1" in brand:
+            return "heic"
     return None
 
 
@@ -201,15 +211,26 @@ def coerce_upload_to_pdf(raw_bytes: bytes) -> bytes:
     if raw_bytes[:4] == b"%PDF":
         return raw_bytes
     kind = _image_filetype(raw_bytes)
-    if not kind:
-        raise AppError(422, "INVALID_PDF", "Upload a PDF, JPG, PNG, or WEBP medical report")
     try:
-        image_doc = pymupdf.open(stream=raw_bytes, filetype=kind)
+        image_doc = pymupdf.open(stream=raw_bytes, filetype=kind) if kind else pymupdf.open(stream=raw_bytes)
+        if image_doc.page_count < 1:
+            image_doc.close()
+            raise AppError(422, "INVALID_PDF", "Upload a PDF, JPG, PNG, WEBP, or camera photo of a medical report")
         pdf_bytes = image_doc.convert_to_pdf()
         image_doc.close()
+        if pdf_bytes[:4] != b"%PDF":
+            raise AppError(422, "CORRUPT_IMAGE", "Unable to convert the uploaded report photo into a PDF")
         return pdf_bytes
+    except AppError:
+        raise
     except Exception as exc:
-        raise AppError(422, "CORRUPT_IMAGE", "Unable to read the uploaded report photo") from exc
+        if kind:
+            raise AppError(
+                422,
+                "CORRUPT_IMAGE",
+                "Unable to read the uploaded report photo. Try a JPG or PNG export of the image.",
+            ) from exc
+        raise AppError(422, "INVALID_PDF", "Upload a PDF, JPG, PNG, WEBP, or camera photo of a medical report") from exc
 
 
 def store_patient_pdf(
@@ -389,6 +410,54 @@ def list_patient_documents(
     return {"items": resp.data or []}
 
 
+def document_status_payload(sb, document_id: str) -> dict:
+    try:
+        doc_resp = (
+            sb.table("medical_documents")
+            .select(
+                "id, patient_id, filename, doc_type, hospital_name, document_date, page_count, "
+                "processing_status, error_message, document_summary, diseases, affected_body_parts, created_at"
+            )
+            .eq("id", document_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception:
+        doc_resp = (
+            sb.table("medical_documents")
+            .select(
+                "id, patient_id, filename, doc_type, hospital_name, document_date, page_count, "
+                "processing_status, error_message, created_at"
+            )
+            .eq("id", document_id)
+            .limit(1)
+            .execute()
+        )
+    if not doc_resp.data:
+        raise AppError(404, "DOCUMENT_NOT_FOUND", "Document not found")
+    doc = doc_resp.data[0]
+    facts = sb.table("medical_facts").select("id").eq("document_id", document_id).execute().data or []
+    visits = sb.table("medical_visits").select("id").eq("document_id", document_id).execute().data or []
+    return {
+        "document": doc,
+        "facts_count": len(facts),
+        "visits_count": len(visits),
+        "processing_status": doc.get("processing_status"),
+    }
+
+
+@router.get("/documents/{document_id}")
+def get_document_status(
+    document_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+):
+    did = validate_uuid(document_id, "document_id")
+    sb = get_supabase_admin()
+    payload = document_status_payload(sb, did)
+    verify_patient_access(payload["document"]["patient_id"], user)
+    return payload
+
+
 @router.get("/documents/{document_id}/signed-url")
 def get_document_signed_url(
     document_id: str,
@@ -434,6 +503,7 @@ def process_patient_document(
     background_tasks: BackgroundTasks,
     confirm_identity: bool = Query(default=False),
     async_mode: bool = Query(default=False),
+    force: bool = Query(default=False),
     user: AuthenticatedUser = Depends(get_current_user),
 ):
     """Extract facts synchronously by default; async_mode returns 202 and processes in the background."""
@@ -444,7 +514,7 @@ def process_patient_document(
     sb = get_supabase_admin()
     doc_resp = (
         sb.table("medical_documents")
-        .select("id, patient_id")
+        .select("id, patient_id, processing_status")
         .eq("id", did)
         .limit(1)
         .execute()
@@ -453,8 +523,10 @@ def process_patient_document(
         raise AppError(404, "DOCUMENT_NOT_FOUND", "Document not found")
 
     verify_patient_access(doc_resp.data[0]["patient_id"], user)
-    enforce_ai_user_limit(user.id)
-    if async_mode:
+    already_done = doc_resp.data[0].get("processing_status") == "done" and not force
+    if not already_done:
+        enforce_ai_user_limit(user.id)
+    if async_mode and not already_done:
         sb.table("medical_documents").update({"processing_status": "extracting", "error_message": None}).eq(
             "id", did
         ).execute()
@@ -463,6 +535,7 @@ def process_patient_document(
             document_id=did,
             actor_id=user.id,
             confirm_identity=confirm_identity,
+            force=force,
         )
         return JSONResponse(
             {"status": "accepted", "document_id": did, "processing_status": "extracting"},
@@ -472,4 +545,5 @@ def process_patient_document(
         document_id=did,
         actor_id=user.id,
         confirm_identity=confirm_identity,
+        force=force,
     )

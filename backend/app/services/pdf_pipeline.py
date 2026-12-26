@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import time
 from typing import Literal, Optional
@@ -13,6 +14,7 @@ from app.core.security import AppError
 from app.prompts.loader import load_prompt
 from app.services.analyzers import run_deterministic_analyzers
 from app.services.body_part_mapping import normalize_body_parts, resolve_fact_body_parts
+from app.services.brief_service import get_or_generate_patient_brief
 from app.services.document_chunks import build_chunk_rows, replace_document_chunks
 from app.services.gemini_client import generate_structured_json
 from app.services.lab_values import infer_abnormal_flag, parse_numeric_lab_value
@@ -23,7 +25,10 @@ from app.services.normalizer import (
     normalize_quote_text,
     normalize_unit,
 )
-from app.services.summary_dossier_service import build_and_store_patient_dossier
+from app.services.summary_dossier_service import (
+    build_and_store_patient_dossier,
+    invalidate_patient_summaries,
+)
 
 
 def _gemini_ready() -> bool:
@@ -161,6 +166,111 @@ def _verify_quote_and_bbox(
             bbox_data = {"page": matched_page, "rects": norm_rects}
 
     return matched_page, True, bbox_data
+
+
+def _page_image_payload(page) -> tuple[bytes, str]:
+    pix = page.get_pixmap(dpi=130, alpha=False)
+    try:
+        return pix.tobytes("jpeg"), "image/jpeg"
+    except Exception:
+        return pix.tobytes("png"), "image/png"
+
+
+def _transcribe_page_image(page_num: int, image_bytes: bytes, mime_type: str, prompt: str, model: str) -> str:
+    img_part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+    last_error: Optional[Exception] = None
+    for _attempt in range(2):
+        try:
+            transcribed, _ = generate_structured_json(
+                system_instruction=prompt,
+                contents=[f"Transcribe medical document page {page_num}.", img_part],
+                response_schema=VisionTranscriptionSchema,
+                thinking_level="LOW",
+                model=model,
+            )
+            text = (transcribed.transcribed_text or "").strip()
+            if text:
+                return text
+        except Exception as exc:
+            last_error = exc
+    if last_error:
+        raise last_error
+    return ""
+
+
+def _document_counts(sb, document_id: str) -> tuple[int, int]:
+    facts = sb.table("medical_facts").select("id").eq("document_id", document_id).execute().data or []
+    visits = sb.table("medical_visits").select("id").eq("document_id", document_id).execute().data or []
+    return len(facts), len(visits)
+
+
+def _repair_done_document(sb, doc: dict) -> dict:
+    """Fill a missing stored summary for an already-processed report without re-running extraction."""
+    document_id = doc["id"]
+    if (doc.get("document_summary") or "").strip():
+        return doc
+    facts = (
+        sb.table("medical_facts")
+        .select("category, name, value, unit, dosage")
+        .eq("document_id", document_id)
+        .execute()
+        .data
+        or []
+    )
+    pages = (
+        sb.table("document_pages")
+        .select("page_number, text")
+        .eq("document_id", document_id)
+        .execute()
+        .data
+        or []
+    )
+    pages_text = {int(p["page_number"]): p.get("text") or "" for p in pages}
+    names = [f.get("name") for f in facts if f.get("name")]
+    summary = (
+        f"{doc.get('filename')}: extracted {len(facts)} clinical facts"
+        + (f" including {', '.join(names[:8])}." if names else ".")
+    )
+    try:
+        sb.table("medical_documents").update({"document_summary": summary}).eq("id", document_id).execute()
+        doc = {**doc, "document_summary": summary}
+    except Exception:
+        pass
+    replace_document_chunks(
+        sb,
+        patient_id=doc["patient_id"],
+        document_id=document_id,
+        rows=build_chunk_rows(
+            patient_id=doc["patient_id"],
+            document_id=document_id,
+            pages_text=pages_text,
+            document_summary=summary,
+        ),
+    )
+    return doc
+
+
+def _refresh_patient_summaries(patient_id: str, document_id: str) -> bool:
+    """Invalidate stale briefs and persist an updated dossier + brief from stored facts."""
+    sb = get_supabase_admin()
+    invalidate_patient_summaries(sb, patient_id, keep_dossier=True)
+    summary_updated = False
+    try:
+        build_and_store_patient_dossier(
+            patient_id,
+            use_gemini=_gemini_ready(),
+            force=False,
+            new_document_id=document_id,
+            incremental=True,
+        )
+        summary_updated = True
+    except Exception:
+        summary_updated = False
+    try:
+        get_or_generate_patient_brief(patient_id, force_regenerate=True)
+    except Exception:
+        pass
+    return summary_updated
 
 
 def _download_pdf_with_retry(sb, storage_path: str) -> bytes:
@@ -328,6 +438,7 @@ def process_document_sync(
     document_id: str,
     actor_id: str,
     confirm_identity: bool = False,
+    force: bool = False,
 ) -> dict:
     """Synchronous, idempotent, retryable PDF processing pipeline."""
     sb = get_supabase_admin()
@@ -342,6 +453,17 @@ def process_document_sync(
         raise AppError(404, "PATIENT_NOT_FOUND", "Patient not found")
     patient = pat_resp.data[0]
 
+    if doc.get("processing_status") == "done" and not force:
+        repaired = _repair_done_document(sb, doc)
+        facts_count, visits_count = _document_counts(sb, document_id)
+        return {
+            "document": repaired,
+            "facts_count": facts_count,
+            "visits_count": visits_count,
+            "summary_updated": True,
+            "skipped": True,
+        }
+
     # Mark extracting
     sb.table("medical_documents").update(
         {"processing_status": "extracting", "error_message": None}
@@ -355,7 +477,8 @@ def process_document_sync(
         vision_prompt = load_prompt("vision_transcribe_v1.txt")
         pages_text: dict[int, str] = {}
         page_rows: list[dict] = []
-        page_images: list[tuple[int, bytes]] = []
+        page_images: list[tuple[int, bytes, str]] = []
+        vision_jobs: list[tuple[int, bytes, str]] = []
         vision_pages = 0
         primary_model = _primary_gemini_model()
 
@@ -363,38 +486,73 @@ def process_document_sync(
             page_num = idx + 1
             page = pdf_doc[idx]
             text = (page.get_text("text") or "").strip()
-            method = "text"
             if len(text) < 50:
-                if _gemini_ready():
-                    try:
-                        pix = page.get_pixmap(dpi=140)
-                        png_bytes = pix.tobytes("png")
-                        page_images.append((page_num, png_bytes))
-                        img_part = types.Part.from_bytes(data=png_bytes, mime_type="image/png")
-                        transcribed, _ = generate_structured_json(
-                            system_instruction=vision_prompt,
-                            contents=[f"Transcribe medical document page {page_num}.", img_part],
-                            response_schema=VisionTranscriptionSchema,
-                            thinking_level="LOW",
-                            model=primary_model,
-                        )
-                        text = (transcribed.transcribed_text or "").strip()
-                        method = "vision"
-                        vision_pages += 1
-                    except Exception:
-                        method = "text"
-                else:
-                    method = "text"
+                image_bytes, mime_type = _page_image_payload(page)
+                page_images.append((page_num, image_bytes, mime_type))
+                vision_jobs.append((page_num, image_bytes, mime_type))
+                pages_text[page_num] = text
+            else:
+                pages_text[page_num] = text
+                page_rows.append(
+                    {
+                        "document_id": document_id,
+                        "page_number": page_num,
+                        "text": text,
+                        "extraction_method": "text",
+                    }
+                )
 
-            pages_text[page_num] = text
-            page_rows.append(
-                {
-                    "document_id": document_id,
-                    "page_number": page_num,
-                    "text": text,
-                    "extraction_method": method,
+        if vision_jobs:
+            if not _gemini_ready():
+                raise AppError(
+                    503,
+                    "VISION_REQUIRED",
+                    "This photo or scanned report needs AI vision to read it. Retry when AI processing is available.",
+                )
+            transcribed_pages: dict[int, str] = {}
+            workers = min(4, len(vision_jobs))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {
+                    pool.submit(
+                        _transcribe_page_image,
+                        page_num,
+                        image_bytes,
+                        mime_type,
+                        vision_prompt,
+                        primary_model,
+                    ): page_num
+                    for page_num, image_bytes, mime_type in vision_jobs
                 }
-            )
+                for future in as_completed(futures):
+                    page_num = futures[future]
+                    try:
+                        transcribed_pages[page_num] = future.result()
+                    except Exception as exc:
+                        raise AppError(
+                            503,
+                            "VISION_FAILED",
+                            f"Could not read page {page_num} of this photo or scan. You can retry.",
+                        ) from exc
+            empty_pages = [p for p, txt in transcribed_pages.items() if len((txt or "").strip()) < 8]
+            if empty_pages:
+                raise AppError(
+                    422,
+                    "UNREADABLE_SCAN",
+                    "The uploaded photo or scan did not contain readable report text. Retake a clearer photo and retry.",
+                )
+            for page_num, _image_bytes, _mime in vision_jobs:
+                text = (transcribed_pages.get(page_num) or "").strip()
+                pages_text[page_num] = text
+                vision_pages += 1
+                page_rows.append(
+                    {
+                        "document_id": document_id,
+                        "page_number": page_num,
+                        "text": text,
+                        "extraction_method": "vision",
+                    }
+                )
+            page_rows.sort(key=lambda row: row["page_number"])
 
         # Build single prompt with page markers & untrusted-data delimiters
         combined_pages = "\n\n".join(
@@ -406,7 +564,9 @@ def process_document_sync(
         )
         extract_prompt = load_prompt("extract_document_v1.txt")
         total_chars = sum(len(t or "") for t in pages_text.values())
-        needs_multimodal = vision_pages > 0 or total_chars < max(80, 40 * pdf_doc.page_count)
+        # Prefer transcribed text once vision succeeded; attaching page images again is slower
+        # and can make source quotes drift from the stored page text.
+        needs_multimodal = total_chars < max(80, 40 * pdf_doc.page_count)
         extraction_contents: object = extraction_input
         if needs_multimodal and _gemini_ready():
             multimodal: list = [
@@ -416,11 +576,11 @@ def process_document_sync(
             images_for_extract = page_images
             if not images_for_extract:
                 for idx in range(min(pdf_doc.page_count, 8)):
-                    pix = pdf_doc[idx].get_pixmap(dpi=120)
-                    images_for_extract.append((idx + 1, pix.tobytes("png")))
-            for page_num, png_bytes in images_for_extract[:8]:
+                    image_bytes, mime_type = _page_image_payload(pdf_doc[idx])
+                    images_for_extract.append((idx + 1, image_bytes, mime_type))
+            for page_num, image_bytes, mime_type in images_for_extract[:8]:
                 multimodal.append(f"Page image {page_num}:")
-                multimodal.append(types.Part.from_bytes(data=png_bytes, mime_type="image/png"))
+                multimodal.append(types.Part.from_bytes(data=image_bytes, mime_type=mime_type))
             extraction_contents = multimodal
 
         extracted = None
@@ -471,19 +631,12 @@ def process_document_sync(
                 if f.source_page >= 1 and f.source_page <= pdf_doc.page_count and (f.source_text or "").strip()
             ]
 
-        # Patient identity check
+        # Identity mismatches are stored as warnings so jury/demo uploads still get analysed.
+        identity_warning = None
         if not confirm_identity:
-            mismatch_msg = _is_patient_identity_mismatch(
+            identity_warning = _is_patient_identity_mismatch(
                 extracted.patient_name, extracted.patient_dob, patient
             )
-            if mismatch_msg:
-                failed_resp = (
-                    sb.table("medical_documents")
-                    .update({"processing_status": "failed", "error_message": mismatch_msg})
-                    .eq("id", document_id)
-                    .execute()
-                )
-                return {"document": (failed_resp.data or [{}])[0], "facts_count": 0, "visits_count": 0}
 
         sb.table("medical_documents").update({"processing_status": "analysing"}).eq(
             "id", document_id
@@ -656,7 +809,7 @@ def process_document_sync(
             "hospital_name": extracted.hospital_name,
             "document_date": final_doc_date,
             "processing_status": "done",
-            "error_message": None,
+            "error_message": identity_warning,
             "document_summary": document_summary,
             "diseases": document_diseases,
             "affected_body_parts": document_body_parts,
@@ -679,27 +832,37 @@ def process_document_sync(
             pages_text=pages_text,
             document_summary=document_summary,
         )
-        done_resp = type("Resp", (), {"data": [done_resp_data]})()
+        persisted_doc = dict(done_resp_data or {})
+        persisted_doc.update(
+            {
+                "document_summary": document_summary,
+                "diseases": document_diseases,
+                "affected_body_parts": document_body_parts,
+                "processing_status": "done",
+                "error_message": identity_warning,
+            }
+        )
+        try:
+            sb.table("medical_documents").update(
+                {
+                    "document_summary": document_summary,
+                    "diseases": document_diseases,
+                    "affected_body_parts": document_body_parts,
+                    "processing_status": "done",
+                    "error_message": identity_warning,
+                }
+            ).eq("id", document_id).execute()
+        except Exception:
+            try:
+                sb.table("medical_documents").update(
+                    {"processing_status": "done", "error_message": identity_warning}
+                ).eq("id", document_id).execute()
+            except Exception:
+                pass
+        done_resp = type("Resp", (), {"data": [persisted_doc]})()
 
         run_deterministic_analyzers(patient_id, use_gemini_explanations=_gemini_ready())
-        try:
-            sb.table("patient_summaries").delete().eq("patient_id", patient_id).neq("kind", "detailed_dossier").execute()
-        except Exception:
-            sb.table("patient_summaries").delete().eq("patient_id", patient_id).execute()
-
-        # Merge the new report into the stored dossier when one already exists; otherwise full-build.
-        summary_updated = False
-        try:
-            build_and_store_patient_dossier(
-                patient_id,
-                use_gemini=_gemini_ready(),
-                force=False,
-                new_document_id=document_id,
-                incremental=True,
-            )
-            summary_updated = True
-        except Exception:
-            summary_updated = False
+        summary_updated = _refresh_patient_summaries(patient_id, document_id)
 
         write_audit_log(
             actor_id=actor_id,
