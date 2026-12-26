@@ -147,7 +147,18 @@ def select_relevant_facts(patient_id: str, question: str, all_facts: list[dict])
         score = (3 if fact["id"] in matched_ids else 0) + sum(1 for t in tokens if t in hay) + category_boost
         scored.append((score, fact))
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [pair[1] for pair in scored[:60]]
+    selected = [pair[1] for pair in scored[:80]]
+    # Always keep core structured facts so large multi-hospital histories do not drop diagnoses/meds/labs.
+    selected_ids = {f["id"] for f in selected}
+    for fact in all_facts:
+        if fact["id"] in selected_ids:
+            continue
+        if fact.get("category") in {"diagnosis", "condition", "medication", "allergy", "lab"}:
+            selected.append(fact)
+            selected_ids.add(fact["id"])
+        if len(selected) >= 100:
+            break
+    return selected
 
 
 def _score_text(question_tokens: list[str], hay: str) -> int:
@@ -215,6 +226,22 @@ def retrieve_hybrid_chunks(
         doc = docs_by_id.get((page.get("document_id") or "").lower()) or docs_by_id.get(page.get("document_id") or "") or {}
         hay = f"{doc.get('filename', '')} {doc.get('hospital_name', '')} {doc.get('document_summary', '')} {text}"
         scored.append((_score_text(tokens, hay), page))
+    # Include stored per-document summaries as extra retrieval candidates for 20+ report histories.
+    for doc_id, doc in docs_by_id.items():
+        summary = (doc.get("document_summary") or "").strip()
+        if not summary:
+            continue
+        scored.append(
+            (
+                _score_text(tokens, f"{doc.get('filename', '')} {doc.get('hospital_name', '')} {summary}") + 1,
+                {
+                    "document_id": doc.get("id") or doc_id,
+                    "page_number": 1,
+                    "text": summary,
+                    "_from_summary": True,
+                },
+            )
+        )
     scored.sort(key=lambda pair: (-pair[0], pair[1].get("page_number", 1)))
 
     total_chars = sum(len(item.get("text") or "") for item in selected)

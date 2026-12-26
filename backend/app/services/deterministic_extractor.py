@@ -6,7 +6,9 @@ import re
 from typing import Optional
 
 from app.services.disease_salt_lookup import CATALOG_BRAND_TO_SALT, resolve_salt
+from app.services.lab_values import enrich_lab_fields, extract_explicit_flag, extract_reference_range
 from app.services.normalizer import normalize_date_and_precision
+from app.services.prescription_parser import parse_prescription_line
 
 DATE_PATTERNS = (
     (re.compile(r"\b(\d{4}-\d{2}-\d{2})\b"), "day"),
@@ -55,7 +57,8 @@ MEDICATION_LINE = re.compile(
 
 LAB_LINE = re.compile(
     r"\b(HbA1c|TSH|T3|T4|Creatinine|eGFR|LDL|HDL|FBS|Fasting Glucose|Glucose)\b"
-    r"[^\n]{0,24}?(\d+(?:\.\d+)?)\s*(%|mg/dL|mmol/L|mIU/L|uIU/mL)?",
+    r"[^\n]{0,80}?(\d+(?:\.\d+)?)\s*(%|mg/dL|mmol/L|mIU/L|uIU/mL)?"
+    r"([^\n]{0,60})",
     re.I,
 )
 
@@ -164,7 +167,12 @@ def deterministic_extract_document(pages_text: dict[int, str], filename: str = "
             # Keep unknown tablets only when a dose is present and the token looks medicinal.
             if raw_name.lower() in {"patient", "hospital", "document", "report", "tablet", "tablets"}:
                 continue
-        quote = match.group(0).strip()
+        line = next(
+            (ln.strip() for ln in combined.splitlines() if match.group(0).strip().lower() in ln.lower()),
+            match.group(0).strip(),
+        )
+        parsed = parse_prescription_line(line)
+        quote = line[:240] or match.group(0).strip()
         key = ("medication", f"{salt}|{dosage.lower()}")
         if key in seen:
             continue
@@ -174,6 +182,8 @@ def deterministic_extract_document(pages_text: dict[int, str], filename: str = "
                 category="medication",
                 name=raw_name,
                 dosage=dosage,
+                frequency=parsed.get("frequency"),
+                value=parsed.get("duration"),
                 event_date=report_date,
                 date_precision=precision if report_date else "unknown",
                 source_page=_page_for_quote(pages_text, quote),
@@ -186,7 +196,16 @@ def deterministic_extract_document(pages_text: dict[int, str], filename: str = "
         name = match.group(1).strip()
         value = match.group(2).strip()
         unit = (match.group(3) or "").strip() or None
+        tail = (match.group(4) or "").strip()
         quote = match.group(0).strip()
+        ref = extract_reference_range(quote) or extract_reference_range(tail)
+        flag = extract_explicit_flag(tail) or extract_explicit_flag(quote)
+        ref, flag = enrich_lab_fields(
+            value=value,
+            reference_range=ref,
+            abnormal_flag=flag,
+            source_text=quote,
+        )
         key = ("lab", name.lower())
         if key in seen:
             continue
@@ -197,9 +216,11 @@ def deterministic_extract_document(pages_text: dict[int, str], filename: str = "
                 name=name,
                 value=value,
                 unit=unit,
+                reference_range=ref,
+                abnormal_flag=flag,
                 event_date=report_date,
                 date_precision=precision if report_date else "unknown",
-                source_page=_page_for_quote(pages_text, quote),
+                source_page=_page_for_quote(pages_text, name),
                 source_text=quote[:240],
                 confidence="medium",
             )

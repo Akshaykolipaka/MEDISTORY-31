@@ -220,6 +220,35 @@ def normalize_date_and_precision(
         return f"{text}-01", "month"
     if re.fullmatch(r"\d{4}", text):
         return f"{text}-01-01", "year"
+
+    dmy = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})", text)
+    if dmy:
+        day, month, year = int(dmy.group(1)), int(dmy.group(2)), int(dmy.group(3))
+        if year < 100:
+            year += 2000
+        # Indian prescriptions almost always use DD/MM/YYYY.
+        if month > 12 and day <= 12:
+            day, month = month, day
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}", "day"
+
+    months = {
+        "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+        "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+        "aug": 8, "august": 8, "sep": 9, "september": 9, "oct": 10, "october": 10,
+        "nov": 11, "november": 11, "dec": 12, "december": 12,
+    }
+    dmony = re.fullmatch(
+        r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{2,4})",
+        text,
+    )
+    if dmony:
+        month = months.get(dmony.group(2).lower())
+        year = int(dmony.group(3))
+        if year < 100:
+            year += 2000
+        if month:
+            return f"{year:04d}-{month:02d}-{int(dmony.group(1)):02d}", "day"
     return None, "unknown"
 
 
