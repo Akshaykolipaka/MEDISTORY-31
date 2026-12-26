@@ -46,7 +46,7 @@ export function MyDocumentsPage() {
     try {
       const dosRes = await apiRequest('/me/dossier/regenerate', { method: 'POST' })
       setDossier(dosRes)
-      toast.success('Detailed patient summary updated in Supabase Storage.')
+      toast.success('AI Health Summary updated.')
     } catch (err) {
       toast.error(err.message)
     } finally {
@@ -153,7 +153,7 @@ export function MyDocumentsPage() {
   return (
     <AppShell
       title="My Medical Documents"
-      subtitle="Upload medical PDFs directly to Supabase Storage & view your records"
+      subtitle="Upload your medical PDFs and view your records"
       navItems={PATIENT_NAV}
     >
       <div className="space-y-6">
@@ -165,7 +165,7 @@ export function MyDocumentsPage() {
                 Medical PDFs
               </h2>
               <p className="mt-1 text-xs text-secondary-navy/90">
-                Upload PDFs (up to 15 MB, 40 pages) stored privately in Supabase.
+                Upload PDFs (up to 15 MB, 40 pages). Your files are stored privately.
               </p>
             </div>
             <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
@@ -229,12 +229,12 @@ export function MyDocumentsPage() {
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-lavender-accent" />
                   <h3 className="font-display text-sm font-bold text-primary-navy">
-                    Stored AI Clinical Summary (detailed_summary.txt)
+                    AI Health Summary
                   </h3>
                 </div>
                 <p className="text-xs text-muted-slate mt-0.5">
-                  Saved in your Supabase Storage ({dossier.documents_count || 0} processed PDFs ·{' '}
-                  {dossier.facts_count || 0} clinical facts) for instant doctor & chatbot access.
+                  Generated from your {dossier.documents_count || 0} processed PDF{(dossier.documents_count || 0) === 1 ? '' : 's'} ·{' '}
+                  {dossier.facts_count || 0} clinical facts, ready to share with your doctor.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex sm:flex-wrap sm:items-center">
@@ -281,7 +281,7 @@ export function MyDocumentsPage() {
           <EmptyState
             icon={FileText}
             title="No documents uploaded yet"
-            description="Upload your first medical PDF to store it securely in Supabase and build your timeline."
+            description="Upload your first medical PDF to store it securely and build your timeline."
             actionLabel="Upload Medical PDF"
             onAction={() => fileInputRef.current?.click()}
           />

@@ -13,7 +13,6 @@ import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { ErrorState, LoadingSkeleton } from '../ui/States'
 import { LabTrendChart } from './LabTrendChart'
-import { AnatomyExplorer } from './AnatomyExplorer'
 import {
   BRIEF_CHAPTERS,
   BRIEF_DURATION_SECONDS,
@@ -342,38 +341,6 @@ export function BriefTab({
           <p className="mt-1.5 text-sm text-[#11163A] leading-relaxed">{brief.overview}</p>
         </div>
       </section>
-
-      {/* Personalized Anatomy Explorer — strictly gated on processed reports */}
-      <div className="no-print">
-        <AnatomyExplorer
-          patient={patient || fallbackOverview?.patient || null}
-          documents={documents}
-          processedCount={
-            processedCount !== null
-              ? processedCount
-              : (fallbackOverview?.counts?.processed_documents ?? 0)
-          }
-          facts={
-            Array.isArray(facts)
-              ? facts
-              : [
-                  ...(fallbackOverview?.allergies || []),
-                  ...(fallbackOverview?.medications || []),
-                  ...(fallbackOverview?.diagnoses || []),
-                  ...(fallbackOverview?.labs || []),
-                  ...(fallbackOverview?.procedures || []),
-                ]
-          }
-          discrepancies={
-            Array.isArray(discrepancies)
-              ? discrepancies
-              : fallbackOverview?.open_discrepancies || brief.record_conflicts || []
-          }
-          onOpenDocument={onOpenDocument}
-          onRequestUpload={onRequestUpload}
-          onRequestCamera={onRequestCamera}
-        />
-      </div>
 
       <div className={`grid gap-4 md:grid-cols-2 rounded-[20px] transition-[box-shadow,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${highlightMeds ? 'ring-2 ring-[#1525A8] p-1' : ''}`}>
         <BriefSection

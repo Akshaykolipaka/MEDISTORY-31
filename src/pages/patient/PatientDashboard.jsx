@@ -1,30 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, QrCode } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, CheckCircle2, PersonStanding, QrCode, ShieldCheck, Upload } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { useAuth } from '../../context/AuthContext'
-import { useToast } from '../../context/ToastContext'
 import { apiRequest } from '../../lib/api'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { BalanceRing, DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
-import { AnatomyExplorer } from '../../components/doctor/AnatomyExplorer'
-import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
-import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
 export function PatientDashboard() {
   const { profile } = useAuth()
-  const navigate = useNavigate()
-  const toast = useToast()
   const [accessRows, setAccessRows] = useState([])
   const [record, setRecord] = useState(null)
   const [insights, setInsights] = useState({ discrepancies: [], missing_items: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [viewer, setViewer] = useState(null)
-  const [cameraOpen, setCameraOpen] = useState(false)
   useOpenPatientScope(record?.patient?.id || null)
 
   const loadSummary = async (silent = false) => {
@@ -53,29 +45,6 @@ export function PatientDashboard() {
     loadSummary()
   }, [])
 
-  const handleCameraCapture = async (file) => {
-    setCameraOpen(false)
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const uploaded = await apiRequest('/me/documents', {
-        method: 'POST',
-        body: formData,
-        isFormData: true,
-      })
-      const docId = uploaded?.document?.id
-      if (docId) {
-        const procRes = await apiRequest(`/me/documents/${docId}/process`, { method: 'POST' })
-        toast.success(`Processed ${file.name} (${procRes.facts_count || 0} facts) & updated your anatomy view.`)
-      } else {
-        toast.success(`Uploaded ${file.name}.`)
-      }
-      await loadSummary(true)
-    } catch (err) {
-      toast.error(err.message || 'Could not upload captured report.')
-    }
-  }
-
   const pendingCount = accessRows.filter((r) => r.status === 'pending').length
   const activeCount = accessRows.filter((r) => r.status === 'active').length
   const factsCount = record?.facts?.length ?? 0
@@ -85,7 +54,6 @@ export function PatientDashboard() {
   const verifiedDisc = insights.discrepancies.filter((d) => d.status !== 'open').length
   const totalCheckItems = factsCount + openDisc + verifiedDisc
   const verifiedPct = totalCheckItems > 0 ? ((verifiedFacts + verifiedDisc) / totalCheckItems) * 100 : 100
-  const patientSubject = record?.patient || profile
 
   return (
     <AppShell
@@ -151,43 +119,75 @@ export function PatientDashboard() {
             </div>
           </div>
 
-          <AnatomyExplorer
-            patient={patientSubject}
-            documents={record?.documents || []}
-            facts={record?.facts || []}
-            discrepancies={insights.discrepancies || []}
-            onRequestUpload={() => navigate('/patient/documents')}
-            onRequestCamera={() => setCameraOpen(true)}
-            onOpenDocument={(documentId, page, bbox, quoteText) =>
-              setViewer({ documentId, page: page || 1, bbox, quoteText })
-            }
-          />
+          {/* Quick actions — the 3D Body Map lives on My History */}
+          <section aria-label="Quick actions" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Link
+              to="/patient/history"
+              data-cursor="Explore"
+              className="daylight-lavender-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
+            >
+              <DaylightWaveBackdrop variant="lavender" />
+              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-secondary-navy shadow-card">
+                <PersonStanding className="h-5 w-5" />
+              </div>
+              <div className="relative z-10 min-w-0 space-y-0.5">
+                <p className="font-display text-sm font-bold text-primary-navy flex items-center gap-1.5">
+                  View 3D Body Map
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                </p>
+                <p className="text-xs text-secondary-navy/85">
+                  Explore your 3D anatomy with findings mapped from your reports, in My History.
+                </p>
+              </div>
+            </Link>
+            <Link
+              to="/patient/documents"
+              data-cursor="Upload"
+              className="daylight-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
+            >
+              <DaylightWaveBackdrop variant="lavender" />
+              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
+                <Upload className="h-5 w-5" />
+              </div>
+              <div className="relative z-10 min-w-0 space-y-0.5">
+                <p className="font-display text-sm font-bold text-primary-navy">Upload Report</p>
+                <p className="text-xs text-muted-slate">Add medical PDFs or capture a prescription.</p>
+              </div>
+            </Link>
+            <Link
+              to="/patient/medistory-id"
+              data-cursor="View"
+              className="daylight-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
+            >
+              <DaylightWaveBackdrop variant="lavender" />
+              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
+                <QrCode className="h-5 w-5" />
+              </div>
+              <div className="relative z-10 min-w-0 space-y-0.5">
+                <p className="font-display text-sm font-bold text-primary-navy">MedistoryID QR</p>
+                <p className="text-xs text-muted-slate">Show your QR so your doctor can open your records.</p>
+              </div>
+            </Link>
+            <Link
+              to="/patient/access"
+              data-cursor="Manage"
+              className="daylight-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
+            >
+              <DaylightWaveBackdrop variant="lavender" />
+              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div className="relative z-10 min-w-0 space-y-0.5">
+                <p className="font-display text-sm font-bold text-primary-navy">Doctor Access</p>
+                <p className="text-xs text-muted-slate">
+                  <NumberOdometer value={pendingCount} /> pending request{pendingCount === 1 ? '' : 's'} to review.
+                </p>
+              </div>
+            </Link>
+          </section>
         </div>
       )}
 
-      {cameraOpen && (
-        <CameraCaptureModal
-          open={cameraOpen}
-          title="Capture Medical Report or Prescription"
-          subtitle="Take a clear photo to process and map findings onto your anatomy view."
-          onCapture={handleCameraCapture}
-          onFallbackUpload={() => {
-            setCameraOpen(false)
-            navigate('/patient/documents')
-          }}
-          onClose={() => setCameraOpen(false)}
-        />
-      )}
-
-      {viewer && (
-        <DocumentViewerModal
-          documentId={viewer.documentId}
-          initialPage={viewer.page}
-          bbox={viewer.bbox}
-          quoteText={viewer.quoteText}
-          onClose={() => setViewer(null)}
-        />
-      )}
     </AppShell>
   )
 }

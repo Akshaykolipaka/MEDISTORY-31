@@ -27,7 +27,7 @@ import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
 const PAGE_META = {
   upload: {
-    title: 'Upload Patient Files',
+    title: 'Upload & Review',
     subtitle: 'Upload scattered PDFs for any patient or walk-in case and get their full timeline, alerts & chatbot',
   },
   timeline: {

@@ -31,7 +31,7 @@ export function ProfilePage() {
   }, [])
 
   return (
-    <AppShell title="My Profile" subtitle="Account & synthetic patient demographics" navItems={PATIENT_NAV}>
+    <AppShell title="My Profile" subtitle="Account & patient demographics" navItems={PATIENT_NAV}>
       {loading ? (
         <LoadingSkeleton rows={3} />
       ) : error ? (

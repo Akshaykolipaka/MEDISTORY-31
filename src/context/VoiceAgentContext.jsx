@@ -447,7 +447,9 @@ export function VoiceAgentProvider({ children }) {
         }
 
         if (intent.type === 'anatomy') {
-          const onPage = document.querySelector('[data-testid="anatomy-explorer"]')
+          // On a doctor chart, always switch to the Anatomy tab via the URL so the chart's tab state stays in sync.
+          const onDoctorChart = /^\/doctor\/patients\/[^/?#]+/.test(location.pathname)
+          const onPage = onDoctorChart ? null : document.querySelector('[data-testid="anatomy-explorer"]')
           setReplyText(intent.label)
           setStatus('result')
           speakText(intent.label)

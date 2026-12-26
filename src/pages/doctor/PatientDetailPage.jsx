@@ -30,7 +30,21 @@ import { AnatomyExplorer } from '../../components/doctor/AnatomyExplorer'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
-const VALID_TABS = new Set(['overview', 'anatomy', 'timeline', 'compare', 'radar', 'brief', 'missing', 'documents', 'chat'])
+// Six consolidated chart tabs. Legacy tab ids (brief, compare, radar, missing) from old
+// links, bookmarks, and voice commands are mapped onto the consolidated tab that now holds them.
+const CHART_TABS = new Set(['overview', 'timeline', 'alerts', 'anatomy', 'documents', 'chat'])
+const LEGACY_TAB_ALIASES = {
+  brief: 'overview',
+  compare: 'timeline',
+  radar: 'alerts',
+  missing: 'alerts',
+}
+const VALID_TABS = new Set([...CHART_TABS, ...Object.keys(LEGACY_TAB_ALIASES)])
+
+function resolveChartTab(tabParam) {
+  if (!VALID_TABS.has(tabParam)) return 'overview'
+  return LEGACY_TAB_ALIASES[tabParam] || tabParam
+}
 
 export function PatientDetailPage() {
   const { patientId } = useParams()
@@ -39,7 +53,10 @@ export function PatientDetailPage() {
   const [overview, setOverview] = useState(null)
   const [documents, setDocuments] = useState([])
   const [patientFacts, setPatientFacts] = useState([])
-  const [activeTab, setActiveTab] = useState(VALID_TABS.has(initialTabParam) ? initialTabParam : 'overview')
+  const [activeTab, setActiveTab] = useState(resolveChartTab(initialTabParam))
+  // Secondary views inside consolidated tabs
+  const [timelineView, setTimelineView] = useState(initialTabParam === 'compare' ? 'compare' : 'timeline')
+  const [alertsView, setAlertsView] = useState(initialTabParam === 'missing' ? 'missing' : 'contradictions')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [uploadQueue, setUploadQueue] = useState([])
@@ -53,12 +70,18 @@ export function PatientDetailPage() {
   useEffect(() => {
     const t = searchParams.get('tab')
     if (VALID_TABS.has(t)) {
-      setActiveTab(t)
+      setActiveTab(resolveChartTab(t))
+      if (t === 'compare') setTimelineView('compare')
+      else if (t === 'timeline') setTimelineView('timeline')
+      if (t === 'missing') setAlertsView('missing')
+      else if (t === 'radar' || t === 'alerts') setAlertsView('contradictions')
     }
   }, [searchParams])
 
   const selectTab = (tabId) => {
     setActiveTab(tabId)
+    if (tabId === 'timeline') setTimelineView('timeline')
+    if (tabId === 'alerts') setAlertsView('contradictions')
     const next = new URLSearchParams(searchParams)
     if (tabId === 'overview') next.delete('tab')
     else next.set('tab', tabId)
@@ -239,23 +262,15 @@ export function PatientDetailPage() {
                 className="w-full sm:w-auto"
                 options={[
                   { id: 'overview', label: 'Overview', cursorLabel: 'View' },
-                  { id: 'anatomy', label: 'Anatomy', cursorLabel: 'Explore' },
                   { id: 'timeline', label: 'Timeline', cursorLabel: 'View' },
-                  { id: 'compare', label: 'Compare', cursorLabel: 'Compare' },
                   {
-                    id: 'radar',
-                    label: 'Radar',
-                    badge: overview?.counts?.open_discrepancies ?? 0,
+                    id: 'alerts',
+                    label: 'Alerts',
+                    badge: (overview?.counts?.open_discrepancies ?? 0) + (overview?.counts?.open_missing ?? 0),
                     badgeAlert: (overview?.counts?.open_discrepancies ?? 0) > 0,
                     cursorLabel: 'Inspect',
                   },
-                  { id: 'brief', label: '20s Brief', cursorLabel: 'Play' },
-                  {
-                    id: 'missing',
-                    label: 'Missing',
-                    badge: overview?.counts?.open_missing ?? 0,
-                    cursorLabel: 'View',
-                  },
+                  { id: 'anatomy', label: 'Anatomy', cursorLabel: 'Explore' },
                   {
                     id: 'documents',
                     label: 'Docs',
@@ -325,10 +340,10 @@ export function PatientDetailPage() {
                     <h3 className="font-display text-sm font-bold text-primary-navy">Open Conflict Alerts</h3>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('radar')}
+                      onClick={() => selectTab('alerts')}
                       className="btn-ios-soft px-3 py-1 min-h-[28px]"
                     >
-                      Open Radar
+                      Open Alerts
                     </button>
                   </div>
                   {(overview?.open_discrepancies || []).length === 0 ? (
@@ -347,6 +362,19 @@ export function PatientDetailPage() {
                   )}
                 </section>
               </div>
+
+            {/* 20-second Brief folded into Overview */}
+            <BriefTab
+              patientId={patientId}
+              patient={patient}
+              documents={documents}
+              processedCount={overview?.counts?.processed_documents}
+              facts={patientFacts}
+              discrepancies={overview?.open_discrepancies || []}
+              onOpenDocument={openSignedPdf}
+              onRequestUpload={() => selectTab('documents')}
+              onRequestCamera={() => setCameraOpen(true)}
+            />
             </div>
           )}
 
@@ -364,36 +392,67 @@ export function PatientDetailPage() {
           )}
 
           {activeTab === 'timeline' && (
-            <TimelineTab patientId={patientId} canEditFacts onOpenDocument={openSignedPdf} />
+            <div className="space-y-4">
+              <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                <SlidingToggle
+                  variant="cream"
+                  size="sm"
+                  ariaLabel="Timeline view"
+                  value={timelineView}
+                  onChange={setTimelineView}
+                  className="w-full sm:w-auto"
+                  options={[
+                    { id: 'timeline', label: 'Timeline', cursorLabel: 'View' },
+                    { id: 'compare', label: 'Compare Visits', cursorLabel: 'Compare' },
+                  ]}
+                />
+              </div>
+              {timelineView === 'compare' ? (
+                <CompareTab patientId={patientId} onOpenDocument={openSignedPdf} />
+              ) : (
+                <TimelineTab patientId={patientId} canEditFacts onOpenDocument={openSignedPdf} />
+              )}
+            </div>
           )}
 
-          {activeTab === 'compare' && (
-            <CompareTab patientId={patientId} onOpenDocument={openSignedPdf} />
+          {activeTab === 'alerts' && (
+            <div className="space-y-4">
+              <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                <SlidingToggle
+                  variant="cream"
+                  size="sm"
+                  ariaLabel="Alert type"
+                  value={alertsView}
+                  onChange={setAlertsView}
+                  className="w-full sm:w-auto"
+                  options={[
+                    {
+                      id: 'contradictions',
+                      label: 'Contradictions',
+                      badge: overview?.counts?.open_discrepancies ?? 0,
+                      badgeAlert: (overview?.counts?.open_discrepancies ?? 0) > 0,
+                      cursorLabel: 'Inspect',
+                    },
+                    {
+                      id: 'missing',
+                      label: 'Missing History',
+                      badge: overview?.counts?.open_missing ?? 0,
+                      cursorLabel: 'View',
+                    },
+                  ]}
+                />
+              </div>
+              {alertsView === 'missing' ? (
+                <MissingHistoryTab patientId={patientId} />
+              ) : (
+                <RadarTab
+                  patientId={patientId}
+                  onOpenDocument={openSignedPdf}
+                  onUpdated={refreshOverviewSilently}
+                />
+              )}
+            </div>
           )}
-
-          {activeTab === 'radar' && (
-            <RadarTab
-              patientId={patientId}
-              onOpenDocument={openSignedPdf}
-              onUpdated={refreshOverviewSilently}
-            />
-          )}
-
-          {activeTab === 'brief' && (
-            <BriefTab
-              patientId={patientId}
-              patient={patient}
-              documents={documents}
-              processedCount={overview?.counts?.processed_documents}
-              facts={patientFacts}
-              discrepancies={overview?.open_discrepancies || []}
-              onOpenDocument={openSignedPdf}
-              onRequestUpload={() => selectTab('documents')}
-              onRequestCamera={() => setCameraOpen(true)}
-            />
-          )}
-
-          {activeTab === 'missing' && <MissingHistoryTab patientId={patientId} />}
 
           {activeTab === 'chat' && (
             <ChatTab patientId={patientId} onOpenDocument={openSignedPdf} />

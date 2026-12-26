@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { AlertCircle, ArrowRight, CheckCircle2, FileText, FolderKanban, QrCode, Upload, Users } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { DOCTOR_NAV } from '../../lib/nav'
@@ -12,8 +12,6 @@ import { BalanceRing, DaylightWaveBackdrop } from '../../components/ui/DaylightA
 import { QRScannerModal } from '../../components/doctor/QRScannerModal'
 import { ContradictionCard } from '../../components/doctor/RadarTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
-import { AnatomyExplorer } from '../../components/doctor/AnatomyExplorer'
-import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
@@ -29,10 +27,7 @@ export function DoctorDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [scannerOpen, setScannerOpen] = useState(false)
-  const [selectedPatientId, setSelectedPatientId] = useState('')
-  const [cameraOpen, setCameraOpen] = useState(false)
-  useOpenPatientScope(selectedPatientId || patients[0]?.id || null)
-  const navigate = useNavigate()
+  useOpenPatientScope(patients[0]?.id || null)
   const toast = useToast()
 
   const loadData = async (silent = false) => {
@@ -42,9 +37,6 @@ export function DoctorDashboard() {
       const res = await apiRequest('/patients')
       const list = res.items || []
       setPatients(list)
-      setSelectedPatientId((prev) =>
-        prev && list.some((p) => p.id === prev) ? prev : list[0]?.id || ''
-      )
 
       const targetPatients = list.slice(0, 12)
       const [ovEntries, discLists] = await Promise.all([
@@ -139,53 +131,6 @@ export function DoctorDashboard() {
         ? verifiedContradictions
         : contradictions
 
-  const selectedPatient = patients.find((p) => p.id === selectedPatientId) || patients[0] || null
-  const selectedOverview = selectedPatient ? overviews[selectedPatient.id] || null : null
-  const selectedPatientFacts = selectedOverview
-    ? [
-        ...(selectedOverview.allergies || []),
-        ...(selectedOverview.medications || []),
-        ...(selectedOverview.diagnoses || []),
-        ...(selectedOverview.labs || []),
-        ...(selectedOverview.procedures || []),
-      ]
-    : []
-  const selectedPatientDiscrepancies = selectedOverview
-    ? [
-        ...(selectedOverview.open_discrepancies || []),
-        ...(selectedOverview.resolved_discrepancies || []),
-      ]
-    : []
-
-  const handleCameraCapture = async (file) => {
-    setCameraOpen(false)
-    if (!selectedPatient?.id) {
-      navigate('/doctor/upload')
-      return
-    }
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const uploaded = await apiRequest(`/patients/${selectedPatient.id}/documents`, {
-        method: 'POST',
-        body: formData,
-        isFormData: true,
-      })
-      const docId = uploaded?.document?.id
-      if (docId) {
-        const procRes = await apiRequest(`/patients/${selectedPatient.id}/documents/${docId}/process`, {
-          method: 'POST',
-        }).catch(() => ({ facts_count: 0 }))
-        toast.success(`Captured & processed ${file.name} (${procRes.facts_count || 0} facts).`)
-      } else {
-        toast.success(`Uploaded ${file.name} for ${selectedPatient.full_name}.`)
-      }
-      await loadData(true)
-    } catch (err) {
-      toast.error(err.message || 'Could not upload captured report.')
-    }
-  }
-
   return (
     <AppShell
       title={`Good day, ${profile?.full_name || 'Clinician'}`}
@@ -238,13 +183,12 @@ export function DoctorDashboard() {
                 </Link>
                 <button
                   type="button"
-                  data-cursor="Upload"
+                  data-cursor="Scan"
                   onClick={() => setScannerOpen(true)}
                   className="btn-ios-secondary w-full sm:w-auto px-3 sm:px-5"
                 >
                   <QrCode className="h-4 w-4 shrink-0" />
-                  <span className="sm:hidden">Upload QR</span>
-                  <span className="hidden sm:inline">Upload MedistoryID QR</span>
+                  <span>Scan MedistoryID</span>
                 </button>
                 <Link to="/doctor/patients" className="btn-ios-secondary w-full sm:w-auto px-3 sm:px-5">
                   <span className="sm:hidden">Directory</span>
@@ -320,40 +264,6 @@ export function DoctorDashboard() {
             </div>
           </section>
 
-          {/* Personalized Human Anatomy Explorer — visible immediately after login */}
-          <AnatomyExplorer
-            patient={selectedPatient || profile}
-            processedCount={selectedOverview?.counts?.processed_documents ?? 0}
-            facts={selectedPatientFacts}
-            discrepancies={selectedPatientDiscrepancies}
-            onRequestUpload={() => navigate('/doctor/upload')}
-            onRequestCamera={() =>
-              selectedPatient ? setCameraOpen(true) : navigate('/doctor/upload')
-            }
-            onOpenDocument={(docId, page, bbox, quoteText) =>
-              setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
-            }
-            headerExtra={
-              patients.length > 1 ? (
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#535775]">
-                  <span className="sr-only">Select patient anatomy</span>
-                  <select
-                    aria-label="Select patient anatomy"
-                    value={selectedPatient?.id || ''}
-                    onChange={(e) => setSelectedPatientId(e.target.value)}
-                    className="rounded-xl border border-[#D4CCB0] bg-[#FFFDF5] px-3 py-1.5 min-h-[38px] text-xs font-semibold text-[#1525A8] focus:border-[#1525A8] focus:outline-none focus:ring-2 focus:ring-[#1525A8]/25"
-                  >
-                    {patients.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null
-            }
-          />
-
           {/* Direct Dashboard Contradiction Verification Queue */}
           <section className="space-y-4">
             <div className="daylight-card p-5 flex flex-wrap items-center justify-between gap-3">
@@ -418,19 +328,6 @@ export function DoctorDashboard() {
         </div>
       )}
       {scannerOpen && <QRScannerModal onClose={() => setScannerOpen(false)} />}
-      {cameraOpen && (
-        <CameraCaptureModal
-          open={cameraOpen}
-          title={selectedPatient ? `Capture Report for ${selectedPatient.full_name}` : 'Capture Medical Report'}
-          subtitle="Take a clear photo to process and map clinical findings onto the anatomy view."
-          onCapture={handleCameraCapture}
-          onFallbackUpload={() => {
-            setCameraOpen(false)
-            navigate('/doctor/upload')
-          }}
-          onClose={() => setCameraOpen(false)}
-        />
-      )}
       {viewer && (
         <DocumentViewerModal
           documentId={viewer.documentId}

@@ -66,7 +66,7 @@ export function MyHistoryPage() {
 
   return (
     <AppShell
-      title="My Health Timeline"
+      title="My History"
       subtitle="Chronological history with exact document dates, click-to-verify sources, and clinical attention highlights"
       navItems={PATIENT_NAV}
     >
@@ -158,6 +158,7 @@ export function MyHistoryPage() {
             </section>
           )}
 
+          <div id="anatomy" className="scroll-mt-24">
           <AnatomyExplorer
             patient={patient}
             documents={documents}
@@ -169,6 +170,7 @@ export function MyHistoryPage() {
               setViewer({ documentId, page, bbox, quoteText })
             }
           />
+          </div>
 
           <TimelineTab
             patientId={patient.id}

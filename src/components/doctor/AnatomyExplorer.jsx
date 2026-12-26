@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Activity,
   Bone,
   Brain,
   Camera,
@@ -8,6 +7,7 @@ import {
   ExternalLink,
   FileUp,
   HeartPulse,
+  ChevronDown,
   Layers,
   Upload,
   User,
@@ -162,6 +162,9 @@ export function AnatomyExplorer({
   const [layer, setLayer] = useState('all')
   const [selectedRegionId, setSelectedRegionId] = useState('heart')
   const [activeSubstructure, setActiveSubstructure] = useState(null)
+  // Substructure chips stay collapsed on the default "All" layer and open automatically
+  // once a specific layer (Muscles / Nerves / Skeleton / Organs) is selected.
+  const [substructuresOpen, setSubstructuresOpen] = useState(false)
 
   // STRICT REAL-PATIENT DATA ONLY: ignore any facts if no processed reports exist
   const verifiedFactsPool = useMemo(
@@ -276,7 +279,6 @@ export function AnatomyExplorer({
               { id: 'auto', label: 'Auto', cursorLabel: 'Auto' },
               { id: 'female', label: 'Female', cursorLabel: 'Female' },
               { id: 'male', label: 'Male', cursorLabel: 'Male' },
-              { id: 'neutral', label: 'Neutral', cursorLabel: 'Neutral' },
             ]}
           />
         </div>
@@ -293,6 +295,7 @@ export function AnatomyExplorer({
           onChange={(next) => {
             setLayer(next)
             setActiveSubstructure(null)
+            setSubstructuresOpen(next !== 'all')
           }}
           options={layerOptions}
         />
@@ -333,46 +336,6 @@ export function AnatomyExplorer({
               <span className="h-2.5 w-2.5 rounded-full border-2 border-[#1525A8]" aria-hidden="true" />
               Lab finding
             </span>
-          </div>
-
-          {/* Live ECG Reference Strip */}
-          <div className="rounded-xl border border-[#DCD5B9] bg-[#FFFDF5] p-3 shadow-[0_4px_14px_rgba(17,22,58,0.04)]">
-            <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span className="font-bold uppercase tracking-wider text-[#1525A8] flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5 text-[#B91C1C]" />
-                {readiness.ready ? 'Live ECG · Lead II' : 'Cardiac Reference · Lead II'}
-              </span>
-              <span className="font-mono tabular-nums text-[#535775]">
-                Sinus · 72 BPM · 0.83s
-              </span>
-            </div>
-            <div
-              className="rounded-lg border border-[#E8E3CC] bg-[#F6F2DF] overflow-hidden"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, rgba(185,28,28,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(185,28,28,0.08) 1px, transparent 1px)',
-                backgroundSize: '16px 16px',
-              }}
-            >
-              <svg viewBox="0 0 480 64" className="w-full h-12 block" aria-hidden="true">
-                <path
-                  d="M0 38 L34 38 Q42 29 50 38 L66 38 L74 44 L82 10 L90 54 L98 38 L112 38 Q124 24 136 38 L194 38 Q202 29 210 38 L226 38 L234 44 L242 10 L250 54 L258 38 L272 38 Q284 24 296 38 L354 38 Q362 29 370 38 L386 38 L394 44 L402 10 L410 54 L418 38 L432 38 Q444 24 456 38 L480 38"
-                  fill="none"
-                  stroke="#B91C1C"
-                  strokeOpacity="0.22"
-                  strokeWidth="1.6"
-                />
-                <path
-                  className="anatomy-ecg-trace"
-                  d="M0 38 L34 38 Q42 29 50 38 L66 38 L74 44 L82 10 L90 54 L98 38 L112 38 Q124 24 136 38 L194 38 Q202 29 210 38 L226 38 L234 44 L242 10 L250 54 L258 38 L272 38 Q284 24 296 38 L354 38 Q362 29 370 38 L386 38 L394 44 L402 10 L410 54 L418 38 L432 38 Q444 24 456 38 L480 38"
-                  fill="none"
-                  stroke="#1525A8"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
           </div>
         </div>
 
@@ -432,15 +395,32 @@ export function AnatomyExplorer({
 
           {/* Fine-grained Interactive Substructure Chips for Active Layer */}
           <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#535775]">
+            <div className={`flex items-center justify-between gap-2 ${substructuresOpen ? 'mb-2' : ''}`}>
+              <button
+                type="button"
+                data-cursor="Inspect"
+                aria-expanded={substructuresOpen}
+                aria-controls="anatomy-substructure-chips"
+                onClick={() => setSubstructuresOpen((open) => !open)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#535775] hover:text-[#1525A8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1525A8]/30"
+              >
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${substructuresOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
                 {activeLayerMeta.label} Substructures
-              </p>
-              <span className="text-[10px] font-mono text-[#535775]">
-                Hover or tap to inspect
-              </span>
+                <span className="font-mono normal-case tracking-normal text-[10px]">
+                  ({visibleSubstructures.length})
+                </span>
+              </button>
+              {substructuresOpen && (
+                <span className="text-[10px] font-mono text-[#535775]">
+                  Hover or tap to inspect
+                </span>
+              )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            {substructuresOpen && (
+            <div id="anatomy-substructure-chips" className="flex flex-wrap gap-1.5">
               {visibleSubstructures.map((sub) => {
                 const active = activeSubstructure?.id === sub.id
                 return (
@@ -463,6 +443,7 @@ export function AnatomyExplorer({
                 )
               })}
             </div>
+            )}
             {activeSubstructure && (
               <div className="mt-2.5 rounded-xl border border-[#DCD5B9] bg-[#FAF6E6]/80 px-3.5 py-2.5">
                 <p className="text-xs font-bold text-[#1525A8]">{activeSubstructure.label}</p>

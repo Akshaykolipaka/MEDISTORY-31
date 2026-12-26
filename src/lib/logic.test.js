@@ -326,6 +326,18 @@ test('voiceCommands parses local navigation routes, picks female voices, and rep
   assert.equal(parseVoiceIntent('open timeline', { role: 'doctor' }).to, '/doctor/history')
   assert.equal(parseVoiceIntent('open timeline', { role: 'patient' }).to, '/patient/history')
   assert.equal(parseVoiceIntent('open anatomy', { role: 'doctor', pathname: '/doctor' }).type, 'anatomy')
+  // Anatomy voice routing follows the deduplicated 3D placement
+  assert.equal(parseVoiceIntent('open anatomy', { role: 'patient', pathname: '/patient' }).to, '/patient/history')
+  assert.equal(parseVoiceIntent('body map', { role: 'patient', pathname: '/patient/history' }).to, '/patient/history')
+  assert.equal(parseVoiceIntent('open anatomy', { role: 'doctor', pathname: '/doctor' }).to, '/doctor/patients')
+  assert.equal(
+    parseVoiceIntent('open anatomy', {
+      role: 'doctor',
+      pathname: '/doctor/patients/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    }).to,
+    '/doctor/patients/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa?tab=anatomy'
+  )
+  assert.equal(parseVoiceIntent('open anatomy', { role: null }).to, '/signin')
   assert.equal(parseVoiceIntent('go back').type, 'back')
   assert.equal(parseVoiceIntent('scroll down').direction, 'down')
   assert.equal(parseVoiceIntent('scroll up').direction, 'up')

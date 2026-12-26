@@ -442,25 +442,26 @@ export function parseVoiceIntent(rawText, { role = null, pathname = '/' } = {}) 
     normalized === 'అనాటమీ' ||
     normalized.includes('అనాటమీ తెరవండి')
   ) {
-    if (pathname.startsWith('/doctor') || pathname.startsWith('/patient')) {
-      return {
-        type: 'anatomy',
-        to: isDoctor ? '/doctor' : '/patient',
-        label: 'Jumping to the Human Anatomy Explorer.',
-      }
-    }
-    if (isDoctor) {
-      return {
-        type: 'anatomy',
-        to: '/doctor',
-        label: 'Opening the Doctor Dashboard Anatomy Explorer.',
-      }
-    }
     if (isPatient) {
       return {
         type: 'anatomy',
-        to: '/patient',
-        label: 'Opening your Patient Dashboard Anatomy Explorer.',
+        to: '/patient/history',
+        label: 'Opening your 3D Body Map in My History.',
+      }
+    }
+    if (isDoctor) {
+      const chartMatch = /^\/doctor\/patients\/([^/?#]+)/.exec(pathname || '')
+      if (chartMatch) {
+        return {
+          type: 'anatomy',
+          to: `/doctor/patients/${chartMatch[1]}?tab=anatomy`,
+          label: 'Opening the Anatomy tab for this patient.',
+        }
+      }
+      return {
+        type: 'anatomy',
+        to: '/doctor/patients',
+        label: 'Opening the Patient Directory. Choose a patient to view their 3D anatomy.',
       }
     }
     if (isAdmin) {

@@ -9,7 +9,6 @@ import {
   Clock,
   ExternalLink,
   FileText,
-  MessageSquare,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -23,7 +22,6 @@ import { ErrorState, LoadingSkeleton } from '../components/ui/States'
 import { MedistoryLogo } from '../components/ui/MedistoryLogo'
 import { AmbientLavenderWaves, DaylightWaveBackdrop } from '../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../components/ui/CameraCaptureModal'
-import { ChatTab } from '../components/doctor/ChatTab'
 import { DocumentViewerModal } from '../components/doctor/DocumentViewerModal'
 import { DoctorClinicalSuite } from '../components/doctor/DoctorClinicalSuite'
 
@@ -225,9 +223,9 @@ export function MedistoryIDScanView() {
               </div>
             </section>
 
-            {/* Split View: Patient Weaknesses & Reports on Left | AI Chatbot on Right */}
-            <div className="grid gap-6 lg:grid-cols-12 items-start">
-              <div className="lg:col-span-5 space-y-5">
+            {/* Patient Weaknesses & Risk Highlights + Uploaded Reports */}
+            <div className="grid gap-5 lg:grid-cols-2 items-start">
+              <div className="contents">
                 {/* Weaknesses & Risk Flags */}
                 <section className="daylight-card p-6 space-y-4">
                   <h2 className="font-display text-base font-bold text-primary-navy flex items-center gap-2">
@@ -271,8 +269,8 @@ export function MedistoryIDScanView() {
                     </ul>
                   ) : (
                     <p className="rounded-[16px] bg-[#F4F3FC] p-3.5 text-xs text-muted-slate">
-                      No open medication or record conflicts flagged. Use the AI Chatbot on the right to probe
-                      patient weaknesses across reports.
+                      No open medication or record conflicts flagged. Use AI Chat in the clinical workspace below to review
+                      this patient’s reports.
                     </p>
                   )}
 
@@ -383,35 +381,6 @@ export function MedistoryIDScanView() {
                     </ul>
                   )}
                 </section>
-              </div>
-
-              {/* Integrated Clinical Chatbot for Weaknesses & Q&A */}
-              <div className="lg:col-span-7 space-y-4">
-                <section className="daylight-lavender-card p-5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FFFDF5] text-[#1525A8] border border-[#DCD5B9]">
-                      <MessageSquare className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h2 className="font-display text-base font-bold text-primary-navy">
-                        MedistoryID Weakness & Clinical Chatbot
-                      </h2>
-                      <p className="text-xs text-secondary-navy/90">
-                        Ask Gemini about {doctorBundle.patient?.full_name}&apos;s weaknesses, prescriptions, allergies,
-                        or lab trends with page-level PDF verification.
-                      </p>
-                    </div>
-                  </div>
-                  <CheckCircle2 className="h-5 w-5 text-success-green shrink-0" />
-                </section>
-
-                <ChatTab
-                  patientId={doctorBundle.patient.id}
-                  onOpenDocument={(docId, page, bbox, quoteText) =>
-                    setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
-                  }
-                  suggestedQuestionsOverride={WEAKNESS_PROMPTS}
-                />
               </div>
             </div>
 
