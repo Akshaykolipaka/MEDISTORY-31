@@ -21,6 +21,7 @@ import { useToast } from '../context/ToastContext'
 import { DisclaimerBanner } from '../components/layout/DisclaimerBanner'
 import { ErrorState, LoadingSkeleton } from '../components/ui/States'
 import { MedistoryLogo } from '../components/ui/MedistoryLogo'
+import { DocumentErrorBanner } from '../components/ui/DocumentErrorBanner'
 import { AmbientLavenderWaves, DaylightWaveBackdrop } from '../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../components/ui/CameraCaptureModal'
 import {
@@ -353,8 +354,9 @@ export function MedistoryIDScanView() {
                       {uploadQueue.map((q) => (
                         <div
                           key={q.id}
-                          className="flex items-center justify-between gap-2 min-w-0 rounded-ios bg-[#F4F3FC] px-3.5 py-2 text-[11px]"
+                          className="flex flex-col gap-2 min-w-0 overflow-hidden rounded-ios bg-[#F4F3FC] px-3.5 py-2 text-[11px]"
                         >
+                          <div className="flex items-center justify-between gap-2 min-w-0">
                           <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
                           <span className="inline-flex items-center gap-1 shrink-0 font-semibold">
                             {q.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 text-success-green" />}
@@ -362,8 +364,10 @@ export function MedistoryIDScanView() {
                             {(q.status === 'uploading' || q.status === 'extracting' || q.status === 'queued') && (
                               <Clock className="h-3.5 w-3.5 text-lavender-accent animate-spin" />
                             )}
-                            <span>{q.message}</span>
+                            <span>{q.status === 'failed' ? 'Failed' : q.message}</span>
                           </span>
+                          </div>
+                          {q.status === 'failed' && q.message && <DocumentErrorBanner message={q.message} />}
                         </div>
                       ))}
                     </div>

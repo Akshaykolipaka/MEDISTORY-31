@@ -9,6 +9,7 @@ import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { CheckmarkDraw } from '../../components/ui/CheckmarkDraw'
+import { DocumentErrorBanner } from '../../components/ui/DocumentErrorBanner'
 import {
   UploadDescriptionFields,
   EMPTY_UPLOAD_META,
@@ -222,17 +223,20 @@ export function MyDocumentsPage() {
               {uploadQueue.map((q) => (
                 <div
                   key={q.id}
-                  className="flex items-center justify-between gap-2 min-w-0 rounded-ios border border-[#C9C6F2] bg-white/90 px-4 py-2.5 text-xs shadow-card"
+                  className="flex flex-col gap-2 min-w-0 overflow-hidden rounded-ios border border-[#C9C6F2] bg-white/90 px-4 py-2.5 text-xs shadow-card"
                 >
+                  <div className="flex items-center justify-between gap-2 min-w-0">
                   <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
-                  <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold">
+                  <span className={`inline-flex items-center gap-1.5 shrink-0 font-semibold ${q.status === 'failed' ? 'text-alert-red' : ''}`}>
                     {q.status === 'done' && <CheckmarkDraw size={16} tone="success" />}
                     {q.status === 'failed' && <AlertCircle className="h-4 w-4 text-alert-red" />}
                     {(q.status === 'uploading' || q.status === 'extracting' || q.status === 'queued') && (
                       <Clock className="h-4 w-4 text-lavender-accent animate-spin" />
                     )}
-                    <span>{q.message}</span>
+                    <span className="capitalize">{q.status === 'failed' ? 'Failed' : q.message}</span>
                   </span>
+                  </div>
+                  {q.status === 'failed' && q.message && <DocumentErrorBanner message={q.message} />}
                 </div>
               ))}
             </div>
@@ -308,9 +312,10 @@ export function MyDocumentsPage() {
               {docs.map((d) => (
                 <div
                   key={d.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
+                  className="flex flex-col gap-2.5 overflow-hidden px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
                 >
-                  <div className="min-w-0 flex-1 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
+                  <div className="min-w-0 flex-1 basis-[14rem]">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <p className="font-semibold text-primary-navy filename-text">{d.filename}</p>
                       <span
@@ -346,9 +351,6 @@ export function MyDocumentsPage() {
                         ))}
                       </div>
                     )}
-                    {d.error_message && (
-                      <p className="text-xs text-alert-red mt-1">{d.error_message}</p>
-                    )}
                   </div>
                   <div
                     className={`w-full sm:w-auto ${
@@ -383,6 +385,8 @@ export function MyDocumentsPage() {
                       View PDF
                     </button>
                   </div>
+                  </div>
+                  {d.error_message && <DocumentErrorBanner message={d.error_message} />}
                 </div>
               ))}
             </div>

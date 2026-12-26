@@ -11,6 +11,7 @@ import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, LoadingSkeleton } from '../ui/States'
 import { CheckmarkDraw } from '../ui/CheckmarkDraw'
+import { DocumentErrorBanner } from '../ui/DocumentErrorBanner'
 import {
   discrepanciesForDocument,
   documentReviewMeta,
@@ -176,7 +177,6 @@ export function UploadReviewQueue({
                 <h4 className="font-display text-lg font-bold text-primary-navy filename-text">{selectedDoc.filename}</h4>
                 <p className="text-xs text-muted-slate mt-1 break-anywhere">
                   Extraction status: {selectedDoc.processing_status}
-                  {selectedDoc.error_message ? ` · ${selectedDoc.error_message}` : ''}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 w-full sm:w-auto">
@@ -207,6 +207,8 @@ export function UploadReviewQueue({
                 </button>
               </div>
             </div>
+
+            {selectedDoc.error_message && <DocumentErrorBanner message={selectedDoc.error_message} />}
 
             <div className="rounded-[18px] bg-[#EFEAD5]/70 p-4 min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary-navy">Document summary</p>

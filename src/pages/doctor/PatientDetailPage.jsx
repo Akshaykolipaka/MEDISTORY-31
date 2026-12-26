@@ -37,6 +37,7 @@ import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync
 import { useAuth } from '../../context/AuthContext'
 import { recordDoctorPatientView } from '../../lib/doctorHistory'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
+import { DocumentErrorBanner } from '../../components/ui/DocumentErrorBanner'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
 // Six consolidated chart tabs. Legacy tab ids (brief, compare, radar, missing) from old
@@ -539,10 +540,11 @@ export function PatientDetailPage() {
                     {uploadQueue.map((q) => (
                       <li
                         key={q.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-ios border border-warm-border bg-warm-canvas px-4 py-2.5 text-sm"
+                        className="flex flex-col gap-2 min-w-0 overflow-hidden rounded-ios border border-warm-border bg-warm-canvas px-4 py-2.5 text-sm"
                       >
-                        <span className="font-medium text-ink truncate">{q.name}</span>
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium capitalize">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="min-w-0 flex-1 filename-text font-medium text-ink">{q.name}</span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0 text-xs font-medium capitalize">
                           {q.status === 'done' ? (
                             <CheckCircle2 className="h-4 w-4 text-success-green" />
                           ) : q.status === 'failed' ? (
@@ -550,8 +552,10 @@ export function PatientDetailPage() {
                           ) : (
                             <Clock className="h-4 w-4 text-secondary-navy" />
                           )}
-                          {q.status} {q.message ? `· ${q.message}` : ''}
+                          {q.status}
                         </span>
+                        </div>
+                        {q.status === 'failed' && q.message && <DocumentErrorBanner message={q.message} />}
                       </li>
                     ))}
                   </ul>
@@ -568,8 +572,9 @@ export function PatientDetailPage() {
                 <div className="daylight-card overflow-hidden">
                   <div className="divide-y divide-warm-border">
                     {documents.map((doc) => (
-                      <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
-                        <div className="min-w-0">
+                      <div key={doc.id} className="flex flex-col gap-2.5 overflow-hidden px-4 sm:px-6 py-4 hover:bg-warm-canvas/60 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
+                        <div className="min-w-0 flex-1 basis-[14rem]">
                           <p className="font-semibold text-primary-navy filename-text">{doc.filename}</p>
                           <p className="text-xs text-muted-slate mt-0.5">
                             {doc.hospital_name || '—'} · {doc.document_date || 'Date unknown'} · {doc.page_count} pages
@@ -591,9 +596,6 @@ export function PatientDetailPage() {
                         ))}
                       </div>
                     )}
-                          {doc.error_message && (
-                            <p className="text-xs text-alert-red mt-1">{doc.error_message}</p>
-                          )}
                         </div>
                         <div className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-2">
                           <span
@@ -639,6 +641,8 @@ export function PatientDetailPage() {
                             )}
                           </div>
                         </div>
+                        </div>
+                        {doc.error_message && <DocumentErrorBanner message={doc.error_message} />}
                       </div>
                     ))}
                   </div>

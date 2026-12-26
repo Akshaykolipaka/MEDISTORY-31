@@ -29,6 +29,7 @@ import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal
 import { DoctorClinicalSuite } from '../../components/doctor/DoctorClinicalSuite'
 import { UploadReviewQueue } from '../../components/doctor/UploadReviewQueue'
 import { CheckmarkDraw } from '../../components/ui/CheckmarkDraw'
+import { DocumentErrorBanner } from '../../components/ui/DocumentErrorBanner'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 import { useAuth } from '../../context/AuthContext'
@@ -489,17 +490,20 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
               {uploadQueue.map((q) => (
                 <div
                   key={q.id}
-                  className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-ios bg-white/90 px-4 py-2.5 text-xs shadow-card"
+                  className="flex flex-col gap-2 min-w-0 overflow-hidden rounded-ios bg-white/90 px-4 py-2.5 text-xs shadow-card"
                 >
+                  <div className="flex items-center justify-between gap-2 min-w-0">
                   <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
-                  <span className="inline-flex items-center gap-1.5 min-w-0 font-semibold">
+                  <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold">
                     {q.status === 'done' && <CheckmarkDraw size={16} tone="success" />}
                     {q.status === 'failed' && <AlertCircle className="h-4 w-4 text-alert-red shrink-0" />}
                     {(q.status === 'uploading' || q.status === 'extracting' || q.status === 'queued') && (
                       <Clock className="h-4 w-4 text-lavender-accent animate-spin shrink-0" />
                     )}
-                    <span className="break-anywhere">{q.message}</span>
+                    <span className="break-anywhere">{q.status === 'failed' ? 'Failed' : q.message}</span>
                   </span>
+                  </div>
+                  {q.status === 'failed' && q.message && <DocumentErrorBanner message={q.message} />}
                 </div>
               ))}
             </div>
@@ -623,9 +627,10 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
                         {docs.map((d) => (
                           <div
                             key={d.id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
+                            className="flex flex-col gap-2.5 overflow-hidden px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
                           >
-                            <div className="min-w-0 flex-1 overflow-hidden">
+                          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
+                            <div className="min-w-0 flex-1 basis-[14rem]">
                               <div className="flex flex-wrap items-center gap-2 min-w-0">
                                 <p className="font-semibold text-primary-navy filename-text">{d.filename}</p>
                                 <span
@@ -645,7 +650,6 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
                                 {d.hospital_name || 'Clinician upload'} · {d.document_date || 'Date pending'} ·{' '}
                                 {d.page_count} pages
                               </p>
-                              {d.error_message && <p className="text-xs text-alert-red mt-1">{d.error_message}</p>}
                             </div>
                             <div
                               className={`w-full sm:w-auto ${
@@ -682,6 +686,8 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
                                 View PDF
                               </button>
                             </div>
+                          </div>
+                          {d.error_message && <DocumentErrorBanner message={d.error_message} />}
                           </div>
                         ))}
                       </div>

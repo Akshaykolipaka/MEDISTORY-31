@@ -121,21 +121,26 @@
   }
 
 
-  /* Sleek thin horizontal scrollbar for the scrolling Years/Months/Dates rails */
-  .scrolling-timeline-rail {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(21, 37, 168, 0.28) transparent;
+  /* Single-bar timeline scrubber: hide native scrollbars entirely */
+  .single-timeline-strip {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     overscroll-behavior-x: contain;
   }
-  .scrolling-timeline-rail::-webkit-scrollbar {
-    height: 4px;
+  .single-timeline-strip::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
-  .scrolling-timeline-rail::-webkit-scrollbar-track {
-    background: transparent;
+  .single-timeline-enter {
+    animation: single-timeline-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
-  .scrolling-timeline-rail::-webkit-scrollbar-thumb {
-    background: rgba(21, 37, 168, 0.28);
-    border-radius: 999px;
+  @keyframes single-timeline-in {
+    from { opacity: 0; transform: translateX(10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .single-timeline-enter { animation: none; }
   }
 
   .break-anywhere {
@@ -1639,9 +1644,15 @@ html[data-theme="night"] .ivg-droplet-body { fill: rgba(246, 242, 223, 0.08); }
   .ivg-ecg-trace { stroke-dasharray: none; }
 }
 
-html[data-theme="night"] .scrolling-timeline-rail {
-  scrollbar-color: rgba(246, 242, 223, 0.28) transparent;
+
+/* Document error / identity-warning banners — night mode */
+html[data-theme="night"] .doc-banner-warning {
+  background-color: rgba(120, 83, 14, 0.28);
+  border-color: rgba(217, 170, 72, 0.45);
+  color: #F6E7BE;
 }
-html[data-theme="night"] .scrolling-timeline-rail::-webkit-scrollbar-thumb {
-  background: rgba(246, 242, 223, 0.28);
+html[data-theme="night"] .doc-banner-error {
+  background-color: rgba(127, 29, 29, 0.28);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #FBD5D5;
 }
