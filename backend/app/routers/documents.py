@@ -1,9 +1,11 @@
+from datetime import date
 import hashlib
 from pathlib import Path
 import re
+from typing import Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 import pymupdf
 
@@ -12,6 +14,13 @@ from app.core.audit import write_audit_log
 from app.core.auth import AuthenticatedUser, get_current_user, get_supabase_admin
 from app.core.rate_limit import enforce_ai_user_limit
 from app.core.security import AppError
+from app.services.body_part_mapping import (
+    format_body_part_labels,
+    infer_body_parts_from_text,
+    normalize_body_parts,
+    parse_affected_body_parts,
+)
+from app.services.normalizer import normalize_fact_name
 from app.services.pdf_pipeline import process_document_sync
 
 router = APIRouter(tags=["documents"])
@@ -19,6 +28,7 @@ router = APIRouter(tags=["documents"])
 MAX_PDF_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_PDF_PAGES = 40
 BUCKET_NAME = "medical-documents"
+USER_REPORTED_PREFIX = "Reported on upload:"
 
 
 def sanitize_filename(name: str) -> str:
@@ -29,6 +39,151 @@ def sanitize_filename(name: str) -> str:
     if not cleaned.lower().endswith(".pdf"):
         cleaned = f"{cleaned}.pdf"
     return cleaned[:120]
+
+
+def clean_document_date(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    text = str(raw).strip()
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})", text)
+    if not m:
+        return None
+    iso = m.group(1)
+    try:
+        date.fromisoformat(iso)
+        return iso
+    except ValueError:
+        return None
+
+
+def clean_problem_description(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    cleaned = re.sub(r"\s+", " ", str(raw)).strip()
+    if not cleaned:
+        return None
+    return cleaned[:500]
+
+
+def build_user_reported_fact(
+    *,
+    patient_id: str,
+    document_id: str,
+    problem_description: Optional[str],
+    affected_body_part: Optional[str],
+    document_date: Optional[str],
+    actor_id: Optional[str] = None,
+) -> Optional[dict]:
+    """Construct a structured medical_facts row from an uploader's problem description & body areas."""
+    desc = clean_problem_description(problem_description)
+    explicit_parts = parse_affected_body_parts(affected_body_part)
+    inferred_parts = infer_body_parts_from_text(desc)
+    resolved_parts = normalize_body_parts([*explicit_parts, *inferred_parts])
+
+    if not desc and not resolved_parts:
+        return None
+
+    labels = format_body_part_labels(resolved_parts)
+    if desc:
+        fact_name = desc
+    else:
+        fact_name = f"{', '.join(labels)} concern"
+
+    tag_suffix = f" [{', '.join(labels)}]" if labels else ""
+    source_text = f"{USER_REPORTED_PREFIX} {fact_name}{tag_suffix}"
+    event_date = clean_document_date(document_date) or date.today().isoformat()
+
+    return {
+        "patient_id": patient_id,
+        "document_id": document_id,
+        "visit_id": None,
+        "category": "condition",
+        "name": fact_name,
+        "normalized_name": normalize_fact_name("condition", fact_name),
+        "value": None,
+        "unit": None,
+        "dosage": None,
+        "frequency": None,
+        "event_date": event_date,
+        "date_precision": "day",
+        "source_page": 1,
+        "source_text": source_text,
+        "source_text_matched": True,
+        "bbox": None,
+        "confidence": "high",
+        "verification_status": "verified",
+        "verified_by": actor_id,
+        "affected_body_parts": resolved_parts,
+    }
+
+
+def _insert_user_reported_fact(sb, fact_row: dict) -> None:
+    """Insert a user-reported fact safely even if optional enrichment columns are absent."""
+    try:
+        sb.table("medical_facts").insert(fact_row).execute()
+    except Exception:
+        slim = {k: v for k, v in fact_row.items() if k != "affected_body_parts"}
+        sb.table("medical_facts").insert(slim).execute()
+
+
+def _apply_upload_metadata_to_document(
+    sb,
+    *,
+    doc_id: str,
+    patient_id: str,
+    actor_id: str,
+    problem_description: Optional[str],
+    affected_body_part: Optional[str],
+    document_date: Optional[str],
+) -> tuple[Optional[dict], dict]:
+    """Persist user-supplied description, body parts, and date onto the document & medical_facts."""
+    desc = clean_problem_description(problem_description)
+    iso_date = clean_document_date(document_date)
+    fact_row = build_user_reported_fact(
+        patient_id=patient_id,
+        document_id=doc_id,
+        problem_description=desc,
+        affected_body_part=affected_body_part,
+        document_date=iso_date,
+        actor_id=actor_id,
+    )
+    doc_patch: dict = {}
+    if iso_date:
+        doc_patch["document_date"] = iso_date
+    if fact_row:
+        doc_patch["document_summary"] = desc or fact_row["name"]
+        doc_patch["affected_body_parts"] = fact_row.get("affected_body_parts") or []
+        doc_patch["diseases"] = [fact_row["name"]]
+
+    if doc_patch:
+        try:
+            sb.table("medical_documents").update(doc_patch).eq("id", doc_id).execute()
+        except Exception:
+            if iso_date:
+                try:
+                    sb.table("medical_documents").update({"document_date": iso_date}).eq("id", doc_id).execute()
+                except Exception:
+                    pass
+
+    if fact_row:
+        # Remove any previous upload-reported fact for this document (e.g. duplicate re-upload)
+        try:
+            existing = (
+                sb.table("medical_facts")
+                .select("id, source_text")
+                .eq("document_id", doc_id)
+                .execute()
+                .data
+                or []
+            )
+            for row in existing:
+                if str(row.get("source_text") or "").startswith(USER_REPORTED_PREFIX):
+                    sb.table("medical_facts").delete().eq("id", row["id"]).execute()
+        except Exception:
+            pass
+        _insert_user_reported_fact(sb, fact_row)
+
+    return fact_row, doc_patch
 
 
 def _image_filetype(raw_bytes: bytes) -> str | None:
@@ -64,6 +219,9 @@ def store_patient_pdf(
     raw_bytes: bytes,
     filename: str,
     request: Request,
+    problem_description: Optional[str] = None,
+    affected_body_part: Optional[str] = None,
+    document_date: Optional[str] = None,
 ) -> dict:
     """Validate, deduplicate, upload to Supabase Storage, and record a patient PDF."""
     if not raw_bytes:
@@ -95,10 +253,21 @@ def store_patient_pdf(
         .execute()
     )
     if dup.data:
+        existing_id = dup.data[0]["id"]
+        if problem_description or affected_body_part or document_date:
+            _apply_upload_metadata_to_document(
+                sb,
+                doc_id=existing_id,
+                patient_id=patient_id,
+                actor_id=actor_id,
+                problem_description=problem_description,
+                affected_body_part=affected_body_part,
+                document_date=document_date,
+            )
         existing = (
             sb.table("medical_documents")
             .select("*")
-            .eq("id", dup.data[0]["id"])
+            .eq("id", existing_id)
             .limit(1)
             .execute()
             .data
@@ -117,23 +286,34 @@ def store_patient_pdf(
         file_options={"content-type": "application/pdf", "upsert": "false"},
     )
 
-    inserted = (
-        sb.table("medical_documents")
-        .insert(
-            {
-                "id": doc_id,
-                "patient_id": patient_id,
-                "uploaded_by": actor_id,
-                "filename": safe_name,
-                "storage_path": storage_path,
-                "file_hash": file_hash,
-                "page_count": page_count,
-                "processing_status": "uploaded",
-            }
-        )
-        .execute()
-    )
+    iso_date = clean_document_date(document_date)
+    insert_payload: dict = {
+        "id": doc_id,
+        "patient_id": patient_id,
+        "uploaded_by": actor_id,
+        "filename": safe_name,
+        "storage_path": storage_path,
+        "file_hash": file_hash,
+        "page_count": page_count,
+        "processing_status": "uploaded",
+    }
+    if iso_date:
+        insert_payload["document_date"] = iso_date
+
+    inserted = sb.table("medical_documents").insert(insert_payload).execute()
     doc_row = (inserted.data or [{}])[0]
+
+    if problem_description or affected_body_part or iso_date:
+        _fact, doc_patch = _apply_upload_metadata_to_document(
+            sb,
+            doc_id=doc_id,
+            patient_id=patient_id,
+            actor_id=actor_id,
+            problem_description=problem_description,
+            affected_body_part=affected_body_part,
+            document_date=iso_date,
+        )
+        doc_row = {**doc_row, **doc_patch}
 
     write_audit_log(
         actor_id=actor_id,
@@ -142,7 +322,11 @@ def store_patient_pdf(
         resource_id=doc_id,
         patient_id=patient_id,
         request=request,
-        metadata={"filename": safe_name, "page_count": page_count},
+        metadata={
+            "filename": safe_name,
+            "page_count": page_count,
+            "has_problem_description": bool(clean_problem_description(problem_description)),
+        },
     )
     return doc_row
 
@@ -152,6 +336,9 @@ async def upload_patient_document(
     patient_id: str,
     request: Request,
     file: UploadFile = File(...),
+    problem_description: Optional[str] = Form(None),
+    affected_body_part: Optional[str] = Form(None),
+    document_date: Optional[str] = Form(None),
     ctx: tuple[AuthenticatedUser, dict] = Depends(require_patient_access),
 ):
     user, patient = ctx
@@ -165,6 +352,9 @@ async def upload_patient_document(
         raw_bytes=raw_bytes,
         filename=file.filename or "document.pdf",
         request=request,
+        problem_description=problem_description,
+        affected_body_part=affected_body_part,
+        document_date=document_date,
     )
     status = 200 if doc_row.get("duplicate") else 201
     return JSONResponse({"document": doc_row, "duplicate": bool(doc_row.get("duplicate"))}, status_code=status)

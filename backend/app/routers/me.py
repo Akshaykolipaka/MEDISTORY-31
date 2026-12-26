@@ -3,7 +3,7 @@ import hashlib
 import secrets
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -63,18 +63,32 @@ def get_my_record(
     pid = patient["id"]
     sb = get_supabase_admin()
 
-    docs = (
-        sb.table("medical_documents")
-        .select(
-            "id, filename, doc_type, hospital_name, document_date, page_count, "
-            "processing_status, error_message, created_at"
+    try:
+        docs = (
+            sb.table("medical_documents")
+            .select(
+                "id, filename, doc_type, hospital_name, document_date, page_count, "
+                "processing_status, error_message, document_summary, diseases, affected_body_parts, created_at"
+            )
+            .eq("patient_id", pid)
+            .order("created_at", desc=True)
+            .execute()
+            .data
+            or []
         )
-        .eq("patient_id", pid)
-        .order("created_at", desc=True)
-        .execute()
-        .data
-        or []
-    )
+    except Exception:
+        docs = (
+            sb.table("medical_documents")
+            .select(
+                "id, filename, doc_type, hospital_name, document_date, page_count, "
+                "processing_status, error_message, created_at"
+            )
+            .eq("patient_id", pid)
+            .order("created_at", desc=True)
+            .execute()
+            .data
+            or []
+        )
     facts = (
         sb.table("medical_facts")
         .select("*")
@@ -313,6 +327,9 @@ def revoke_emergency_share(
 async def upload_my_document(
     request: Request,
     file: UploadFile = File(...),
+    problem_description: Optional[str] = Form(None),
+    affected_body_part: Optional[str] = Form(None),
+    document_date: Optional[str] = Form(None),
     user: AuthenticatedUser = Depends(require_role("patient")),
 ):
     """Allow an authenticated patient to upload a PDF directly to their own Supabase record."""
@@ -324,6 +341,9 @@ async def upload_my_document(
         raw_bytes=raw_bytes,
         filename=file.filename or "document.pdf",
         request=request,
+        problem_description=problem_description,
+        affected_body_part=affected_body_part,
+        document_date=document_date,
     )
     status = 200 if doc_row.get("duplicate") else 201
     return JSONResponse({"document": doc_row, "duplicate": bool(doc_row.get("duplicate"))}, status_code=status)

@@ -84,7 +84,7 @@ import {
 } from './doctorVerification.js'
 import { csvSafeCell, escapeCsvField } from './csvExport.js'
 import { extractLatestVitals } from './extractVitals.js'
-import { buildTimelinePeriods, filterByPeriodAndRegion } from './timelineAnatomy.js'
+import { buildTimelinePeriods, filterByPeriodAndRegion, getAffectedRegionsForFacts } from './timelineAnatomy.js'
 import { mergeDoctorHistory } from './doctorHistory.js'
 import {
   consentStatusLabel,
@@ -871,4 +871,101 @@ test('upload review helpers group facts, diseases, and discrepancies by document
   assert.deepEqual(meta.bodyParts, ['heart', 'pancreas'])
   assert.equal(meta.unverifiedCount, 1)
   assert.equal(consentStatusLabel({ status: 'active' }), 'Consent active')
+})
+
+test('plain-English upload problem descriptions map cleanly to 3D body regions and timeline dates', () => {
+  const sampleFacts = [
+    {
+      id: 'u1',
+      category: 'condition',
+      name: 'Right knee pain after fall',
+      event_date: '2026-04-12',
+      document_id: 'doc-knee',
+      source_text: 'Reported on upload: Right knee pain after fall [Skeleton & Joints]',
+      affected_body_parts: ['bones'],
+    },
+    {
+      id: 'u2',
+      category: 'condition',
+      name: 'Severe migraine headaches',
+      event_date: '2026-06-03',
+      document_id: 'doc-neuro',
+      source_text: 'Reported on upload: Severe migraine headaches',
+    },
+    {
+      id: 'u3',
+      category: 'condition',
+      name: 'Chest tightness & high BP',
+      event_date: '2026-06-03',
+      document_id: 'doc-heart',
+      source_text: 'Reported on upload: Chest tightness & high BP',
+    },
+    {
+      id: 'u4',
+      category: 'condition',
+      name: 'Persistent cough and shortness of breath',
+      event_date: '2025-11-20',
+      document_id: 'doc-lung',
+      source_text: 'Reported on upload: Persistent cough and shortness of breath',
+    },
+    {
+      id: 'u5',
+      category: 'condition',
+      name: 'Thyroid follow-up and fatigue',
+      event_date: '2025-11-20',
+      document_id: 'doc-thyroid',
+      source_text: 'Reported on upload: Thyroid follow-up and fatigue',
+    },
+    {
+      id: 'u6',
+      category: 'condition',
+      name: 'Kidney stone pain and urine test',
+      event_date: '2025-08-10',
+      document_id: 'doc-renal',
+      source_text: 'Reported on upload: Kidney stone pain and urine test',
+    },
+    {
+      id: 'u7',
+      category: 'condition',
+      name: 'Fatty liver and high blood sugar',
+      event_date: '2025-08-10',
+      document_id: 'doc-meta',
+      source_text: 'Reported on upload: Fatty liver and high blood sugar',
+    },
+  ]
+
+  const allRegions = getAffectedRegionsForFacts(sampleFacts).map((r) => r.id)
+  for (const expected of ['skeletal', 'neuro', 'heart', 'lungs', 'endocrine', 'renal', 'metabolic']) {
+    assert.ok(allRegions.includes(expected), `Expected region ${expected} in ${allRegions.join(', ')}`)
+  }
+
+  const kneeOnly = filterByPeriodAndRegion({
+    facts: sampleFacts,
+    documents: [{ id: 'doc-knee', document_date: '2026-04-12' }],
+    periodKey: 'date:2026-04-12',
+  })
+  assert.deepEqual(
+    kneeOnly.affectedRegions.map((r) => r.id),
+    ['skeletal']
+  )
+  assert.equal(kneeOnly.filteredDocuments.length, 1)
+  assert.equal(kneeOnly.filteredDocuments[0].id, 'doc-knee')
+})
+
+test('evaluateAnatomyReadiness unlocks immediately for uploaded report with problem description', () => {
+  const res = evaluateAnatomyReadiness({
+    documents: [{ id: 'doc-1', processing_status: 'uploaded', document_summary: 'Chest tightness & high BP' }],
+    facts: [
+      {
+        id: 'f-1',
+        document_id: 'doc-1',
+        category: 'condition',
+        name: 'Chest tightness & high BP',
+        source_text: 'Reported on upload: Chest tightness & high BP [Heart & Vessels]',
+      },
+    ],
+  })
+  assert.equal(res.ready, true)
+  assert.equal(res.pendingCount, 1)
+  assert.equal(res.hasFacts, true)
 })

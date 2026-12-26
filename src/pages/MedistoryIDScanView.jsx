@@ -23,6 +23,11 @@ import { ErrorState, LoadingSkeleton } from '../components/ui/States'
 import { MedistoryLogo } from '../components/ui/MedistoryLogo'
 import { AmbientLavenderWaves, DaylightWaveBackdrop } from '../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../components/ui/CameraCaptureModal'
+import {
+  UploadDescriptionFields,
+  EMPTY_UPLOAD_META,
+  appendUploadMetadata,
+} from '../components/upload/UploadDescriptionFields'
 import { DocumentViewerModal } from '../components/doctor/DocumentViewerModal'
 import { DoctorClinicalSuite } from '../components/doctor/DoctorClinicalSuite'
 
@@ -45,6 +50,7 @@ export function MedistoryIDScanView() {
   const [uploadQueue, setUploadQueue] = useState([])
   const [scanRefreshKey, setScanRefreshKey] = useState(0)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [uploadMeta, setUploadMeta] = useState(EMPTY_UPLOAD_META)
   const scanFileRef = useRef(null)
   const toast = useToast()
 
@@ -69,6 +75,7 @@ export function MedistoryIDScanView() {
       try {
         const formData = new FormData()
         formData.append('file', item.file)
+        appendUploadMetadata(formData, uploadMeta)
         const up = await apiRequest(`/patients/${pid}/documents`, {
           method: 'POST',
           body: formData,
@@ -102,6 +109,7 @@ export function MedistoryIDScanView() {
       }
     }
     setUploading(false)
+    setUploadMeta(EMPTY_UPLOAD_META)
     await loadScannedPatient()
     setScanRefreshKey((k) => k + 1)
   }
@@ -332,6 +340,13 @@ export function MedistoryIDScanView() {
                       </button>
                     </div>
                   </div>
+
+                  <UploadDescriptionFields
+                    value={uploadMeta}
+                    onChange={setUploadMeta}
+                    disabled={uploading}
+                    compact
+                  />
 
                   {uploadQueue.length > 0 && (
                     <div className="space-y-1.5">

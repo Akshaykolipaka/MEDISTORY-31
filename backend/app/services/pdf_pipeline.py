@@ -586,10 +586,75 @@ def process_document_sync(
             )
 
         doc_date, _ = normalize_date_and_precision(extracted.document_date, "day")
+        user_supplied_date = doc.get("document_date")
+        final_doc_date = user_supplied_date or doc_date
+
+        # Preserve any problem description fact entered by the patient or doctor during upload
+        try:
+            existing_doc_facts = (
+                sb.table("medical_facts")
+                .select("*")
+                .eq("document_id", document_id)
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            existing_doc_facts = []
+
+        preserved_user_descriptions: list[str] = []
+        for ef in existing_doc_facts:
+            src_txt = str(ef.get("source_text") or "")
+            if not src_txt.startswith("Reported on upload:"):
+                continue
+            preserved_parts = resolve_fact_body_parts(ef)
+            for part in preserved_parts:
+                if part not in document_body_parts:
+                    document_body_parts.append(part)
+            ef_name = (ef.get("name") or "").strip()
+            if ef_name:
+                preserved_user_descriptions.append(ef_name)
+                if ef_name not in document_diseases:
+                    document_diseases.append(ef_name)
+            fact_rows.insert(
+                0,
+                {
+                    "patient_id": patient_id,
+                    "document_id": document_id,
+                    "visit_id": None,
+                    "category": ef.get("category") or "condition",
+                    "name": ef_name or "Reported clinical concern",
+                    "normalized_name": ef.get("normalized_name") or normalize_fact_name("condition", ef_name),
+                    "value": ef.get("value"),
+                    "unit": ef.get("unit"),
+                    "dosage": ef.get("dosage"),
+                    "frequency": ef.get("frequency"),
+                    "event_date": final_doc_date or ef.get("event_date"),
+                    "date_precision": ef.get("date_precision") or "day",
+                    "source_page": ef.get("source_page") or 1,
+                    "source_text": src_txt,
+                    "source_text_matched": True,
+                    "bbox": None,
+                    "confidence": "high",
+                    "verification_status": ef.get("verification_status") or "verified",
+                    "affected_body_parts": preserved_parts,
+                    "reference_range": None,
+                    "abnormal_flag": None,
+                    "numeric_value": None,
+                    "start_date": None,
+                    "end_date": None,
+                },
+            )
+
+        if preserved_user_descriptions:
+            desc_prefix = "Reported problem: " + "; ".join(preserved_user_descriptions)
+            if desc_prefix.lower() not in document_summary.lower():
+                document_summary = f"{desc_prefix}. {document_summary}".strip()
+
         document_update = {
             "doc_type": extracted.doc_type,
             "hospital_name": extracted.hospital_name,
-            "document_date": doc_date,
+            "document_date": final_doc_date,
             "processing_status": "done",
             "error_message": None,
             "document_summary": document_summary,

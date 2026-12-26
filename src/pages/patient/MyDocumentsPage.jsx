@@ -9,6 +9,12 @@ import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { CheckmarkDraw } from '../../components/ui/CheckmarkDraw'
+import {
+  UploadDescriptionFields,
+  EMPTY_UPLOAD_META,
+  appendUploadMetadata,
+  formatBodyPartLabel,
+} from '../../components/upload/UploadDescriptionFields'
 
 export function MyDocumentsPage() {
   const [docs, setDocs] = useState([])
@@ -21,6 +27,7 @@ export function MyDocumentsPage() {
   const [uploadQueue, setUploadQueue] = useState([])
   const [viewerDocId, setViewerDocId] = useState(null)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [uploadMeta, setUploadMeta] = useState(EMPTY_UPLOAD_META)
   const fileInputRef = useRef(null)
   const toast = useToast()
 
@@ -95,6 +102,7 @@ export function MyDocumentsPage() {
       try {
         const formData = new FormData()
         formData.append('file', item.file)
+        appendUploadMetadata(formData, uploadMeta)
         const uploaded = await apiRequest('/me/documents', {
           method: 'POST',
           body: formData,
@@ -123,6 +131,7 @@ export function MyDocumentsPage() {
       }
     }
     setUploading(false)
+    setUploadMeta(EMPTY_UPLOAD_META)
     await loadDocs()
   }
 
@@ -198,6 +207,14 @@ export function MyDocumentsPage() {
                 Camera Capture
               </button>
             </div>
+          </div>
+
+          <div className="relative z-10 mt-4">
+            <UploadDescriptionFields
+              value={uploadMeta}
+              onChange={setUploadMeta}
+              disabled={uploading}
+            />
           </div>
 
           {uploadQueue.length > 0 && (
@@ -312,6 +329,23 @@ export function MyDocumentsPage() {
                     <p className="text-xs text-muted-slate mt-0.5">
                       {d.hospital_name || 'Personal upload'} · {d.document_date || 'Date pending'} · {d.page_count} pages
                     </p>
+                    {d.document_summary && (
+                      <p className="text-xs text-[#141748]/85 mt-1 line-clamp-2">
+                        {d.document_summary}
+                      </p>
+                    )}
+                    {Array.isArray(d.affected_body_parts) && d.affected_body_parts.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {Array.from(new Set(d.affected_body_parts.map(formatBodyPartLabel))).map((lbl) => (
+                          <span
+                            key={lbl}
+                            className="inline-flex items-center rounded-full bg-[#1525A8]/10 px-2 py-0.5 text-[10px] font-semibold text-[#1525A8]"
+                          >
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {d.error_message && (
                       <p className="text-xs text-alert-red mt-1">{d.error_message}</p>
                     )}

@@ -182,21 +182,49 @@ def get_patient_overview(
     pid = patient["id"]
     sb = get_supabase_admin()
 
-    docs = (
-        sb.table("medical_documents")
-        .select("id, filename, doc_type, hospital_name, document_date, page_count, processing_status, created_at")
-        .eq("patient_id", pid)
-        .order("created_at", desc=True)
-        .execute()
-    )
-    facts = (
-        sb.table("medical_facts")
-        .select("id, category, name, normalized_name, value, unit, dosage, frequency, event_date, verification_status, source_page, document_id")
-        .eq("patient_id", pid)
-        .neq("verification_status", "rejected")
-        .order("event_date", desc=True)
-        .execute()
-    )
+    try:
+        docs = (
+            sb.table("medical_documents")
+            .select(
+                "id, filename, doc_type, hospital_name, document_date, page_count, processing_status, "
+                "document_summary, diseases, affected_body_parts, created_at"
+            )
+            .eq("patient_id", pid)
+            .order("created_at", desc=True)
+            .execute()
+        )
+    except Exception:
+        docs = (
+            sb.table("medical_documents")
+            .select("id, filename, doc_type, hospital_name, document_date, page_count, processing_status, created_at")
+            .eq("patient_id", pid)
+            .order("created_at", desc=True)
+            .execute()
+        )
+    try:
+        facts = (
+            sb.table("medical_facts")
+            .select(
+                "id, category, name, normalized_name, value, unit, dosage, frequency, event_date, "
+                "verification_status, source_page, source_text, affected_body_parts, document_id"
+            )
+            .eq("patient_id", pid)
+            .neq("verification_status", "rejected")
+            .order("event_date", desc=True)
+            .execute()
+        )
+    except Exception:
+        facts = (
+            sb.table("medical_facts")
+            .select(
+                "id, category, name, normalized_name, value, unit, dosage, frequency, event_date, "
+                "verification_status, source_page, source_text, document_id"
+            )
+            .eq("patient_id", pid)
+            .neq("verification_status", "rejected")
+            .order("event_date", desc=True)
+            .execute()
+        )
     all_discrepancies = (
         sb.table("discrepancies")
         .select("id, type, severity, explanation, status, resolution_note")

@@ -19,6 +19,12 @@ import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
+import {
+  UploadDescriptionFields,
+  EMPTY_UPLOAD_META,
+  appendUploadMetadata,
+  formatBodyPartLabel,
+} from '../../components/upload/UploadDescriptionFields'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { DoctorClinicalSuite } from '../../components/doctor/DoctorClinicalSuite'
 import { UploadReviewQueue } from '../../components/doctor/UploadReviewQueue'
@@ -67,6 +73,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
   const [activeTab, setActiveTab] = useState(initialTab)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [uploadMeta, setUploadMeta] = useState(EMPTY_UPLOAD_META)
 
   const [showNewPatient, setShowNewPatient] = useState(false)
   const [creatingPatient, setCreatingPatient] = useState(false)
@@ -197,6 +204,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
       try {
         const formData = new FormData()
         formData.append('file', item.file)
+        appendUploadMetadata(formData, uploadMeta)
         const uploaded = await apiRequest(`/patients/${selectedPatientId}/documents`, {
           method: 'POST',
           body: formData,
@@ -468,6 +476,13 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
               </p>
             </div>
           )}
+          <div className="relative z-10 mt-4">
+            <UploadDescriptionFields
+              value={uploadMeta}
+              onChange={setUploadMeta}
+              disabled={uploading || !selectedPatientId}
+            />
+          </div>
 
           {uploadQueue.length > 0 && (
             <div className="relative z-10 space-y-2">

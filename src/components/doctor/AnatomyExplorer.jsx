@@ -34,85 +34,20 @@ const GENDER_LABELS = {
 }
 
 // Calibrated clinical organ systems mapped strictly to real report records
-const REGIONS = [
-  {
-    id: 'heart',
-    label: 'Heart & Vessels',
-    short: 'Heart',
-    keywords: [
-      'card',
-      'heart',
-      'coronary',
-      'angio',
-      'hypertens',
-      'bp',
-      'blood pressure',
-      'lisinopril',
-      'atorva',
-      'statin',
-      'cad',
-      'cholesterol',
-      'lipid',
-    ],
-    summary: 'Cardiac rhythm, vascular perfusion, blood pressure & lipid history.',
-  },
-  {
-    id: 'neuro',
-    label: 'Brain & Nerves',
-    short: 'Nerves',
-    keywords: [
-      'brain',
-      'neuro',
-      'migraine',
-      'headache',
-      'nerve',
-      'stroke',
-      'seizure',
-      'penicillin',
-      'allergy',
-      'amoxicillin',
-      'sulfa',
-      'retinal',
-      'ophthalm',
-    ],
-    summary: 'Central & peripheral nervous pathways, allergies & neuro-sensory findings.',
-  },
-  {
-    id: 'endocrine',
-    label: 'Thyroid & Endocrine',
-    short: 'Endocrine',
-    keywords: ['thyroid', 'tsh', 'levothyroxine', 'endocrine', 'hormone'],
-    summary: 'Thyroid regulation and endocrine hormone panels.',
-  },
-  {
-    id: 'metabolic',
-    label: 'Metabolic & Pancreas',
-    short: 'Metabolic',
-    keywords: ['diabet', 'hba1c', 'a1c', 'glucose', 'metformin', 'insulin', 'liver', 'hepatic'],
-    summary: 'Glycemic control, HbA1c progression & metabolic medication dosing.',
-  },
-  {
-    id: 'renal',
-    label: 'Kidneys & Renal',
-    short: 'Renal',
-    keywords: ['kidney', 'renal', 'creatinine', 'egfr', 'urea', 'urine'],
-    summary: 'Renal clearance monitoring and medication safety correlation.',
-  },
-  {
-    id: 'skeletal',
-    label: 'Skeleton & Bone',
-    short: 'Skeleton',
-    keywords: ['bone', 'vitamin d', 'dexa', 'osteo', 'joint', 'fracture', 'calcium', 'spine'],
-    summary: 'Axial & appendicular skeleton highlights and bone density markers.',
-  },
-  {
-    id: 'lungs',
-    label: 'Lungs & Airways',
-    short: 'Lungs',
-    keywords: ['lung', 'asthma', 'pulmonary', 'copd', 'bronch', 'spo2', 'respirat'],
-    summary: 'Airway, asthma, and pulmonary findings documented in uploaded reports.',
-  },
-]
+const REGION_SUMMARIES = {
+  heart: 'Cardiovascular conditions, hypertension & lipid records documented in uploaded reports.',
+  neuro: 'Central & peripheral nervous pathways, allergies & neuro-sensory findings.',
+  endocrine: 'Thyroid regulation and endocrine hormone panels.',
+  metabolic: 'Glycemic control, liver & metabolic findings documented in uploaded reports.',
+  renal: 'Renal clearance monitoring and medication safety correlation.',
+  skeletal: 'Axial & appendicular skeleton, joints & bone density markers.',
+  lungs: 'Airway, asthma, and pulmonary findings documented in uploaded reports.',
+}
+
+const REGIONS = CLINICAL_BODY_REGIONS.map((r) => ({
+  ...r,
+  summary: REGION_SUMMARIES[r.id] || '',
+}))
 
 const LAYER_ICONS = {
   all: Layers,

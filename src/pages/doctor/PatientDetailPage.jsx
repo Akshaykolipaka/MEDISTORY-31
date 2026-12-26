@@ -18,6 +18,12 @@ import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
+import {
+  UploadDescriptionFields,
+  EMPTY_UPLOAD_META,
+  appendUploadMetadata,
+  formatBodyPartLabel,
+} from '../../components/upload/UploadDescriptionFields'
 import { SlidingToggle } from '../../components/ui/SlidingToggle'
 import { TimelineTab } from '../../components/doctor/TimelineTab'
 import { LabTrendChart } from '../../components/doctor/LabTrendChart'
@@ -66,6 +72,7 @@ export function PatientDetailPage() {
   const [uploading, setUploading] = useState(false)
   const [viewer, setViewer] = useState(null)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [uploadMeta, setUploadMeta] = useState(EMPTY_UPLOAD_META)
   useOpenPatientScope(patientId || null)
   const fileInputRef = useRef(null)
   const { profile } = useAuth()
@@ -154,6 +161,7 @@ export function PatientDetailPage() {
       try {
         const formData = new FormData()
         formData.append('file', item.file)
+        appendUploadMetadata(formData, uploadMeta)
         const uploaded = await apiRequest(`/patients/${patientId}/documents`, {
           method: 'POST',
           body: formData,
@@ -182,6 +190,7 @@ export function PatientDetailPage() {
       }
     }
     setUploading(false)
+    setUploadMeta(EMPTY_UPLOAD_META)
     await loadPatient()
   }
 
@@ -517,6 +526,14 @@ export function PatientDetailPage() {
                   </div>
                 </div>
 
+                <div className="mt-4">
+                  <UploadDescriptionFields
+                    value={uploadMeta}
+                    onChange={setUploadMeta}
+                    disabled={uploading}
+                  />
+                </div>
+
                 {uploadQueue.length > 0 && (
                   <ul className="mt-4 space-y-2">
                     {uploadQueue.map((q) => (
@@ -557,6 +574,23 @@ export function PatientDetailPage() {
                           <p className="text-xs text-muted-slate mt-0.5">
                             {doc.hospital_name || '—'} · {doc.document_date || 'Date unknown'} · {doc.page_count} pages
                           </p>
+                    {doc.document_summary && (
+                      <p className="text-xs text-[#141748]/85 mt-1 line-clamp-2">
+                        {doc.document_summary}
+                      </p>
+                    )}
+                    {Array.isArray(doc.affected_body_parts) && doc.affected_body_parts.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {Array.from(new Set(doc.affected_body_parts.map(formatBodyPartLabel))).map((lbl) => (
+                          <span
+                            key={lbl}
+                            className="inline-flex items-center rounded-full bg-[#1525A8]/10 px-2 py-0.5 text-[10px] font-semibold text-[#1525A8]"
+                          >
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                           {doc.error_message && (
                             <p className="text-xs text-alert-red mt-1">{doc.error_message}</p>
                           )}

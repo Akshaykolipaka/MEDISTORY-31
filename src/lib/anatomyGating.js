@@ -9,7 +9,8 @@ const LAB_CATEGORIES = new Set(['lab', 'vital', 'test', 'imaging', 'observation'
 
 /**
  * Determine whether the personalized anatomy body figure is allowed to render.
- * Strictly requires at least one uploaded report whose processing_status === 'done'.
+ * Requires at least one processed report (processing_status === 'done') OR
+ * an uploaded report with a user-entered problem description / upload-reported fact.
  */
 export function evaluateAnatomyReadiness({
   documents = null,
@@ -17,11 +18,34 @@ export function evaluateAnatomyReadiness({
   facts = [],
 } = {}) {
   const docs = Array.isArray(documents) ? documents : null
-  // Living Anatomy unlocks only from documents whose processing_status is done.
+  // Living Anatomy unlocks from documents whose processing_status is done,
+  // or uploaded reports that already carry a user-entered problem description.
   // A processedCount fallback is ignored so overview totals cannot open the body early.
   const doneCount = docs
     ? docs.filter((d) => d && d.processing_status === 'done').length
     : 0
+
+  const docIds = new Set((docs || []).map((d) => d?.id).filter(Boolean))
+  const hasDescribedDoc = Boolean(
+    docs &&
+      docs.some(
+        (d) =>
+          d &&
+          ((typeof d.document_summary === 'string' && d.document_summary.trim().length > 0) ||
+            (Array.isArray(d.affected_body_parts) && d.affected_body_parts.length > 0))
+      )
+  )
+  const hasUploadReportedFact = Boolean(
+    docIds.size > 0 &&
+      Array.isArray(facts) &&
+      facts.some(
+        (f) =>
+          f &&
+          f.verification_status !== 'rejected' &&
+          (!f.document_id || docIds.has(f.document_id)) &&
+          String(f.source_text || '').startsWith('Reported on upload:')
+      )
+  )
 
   const pendingCount = docs
     ? docs.filter(
@@ -38,7 +62,7 @@ export function evaluateAnatomyReadiness({
     : 0
 
   return {
-    ready: doneCount > 0,
+    ready: doneCount > 0 || hasDescribedDoc || hasUploadReportedFact,
     processedCount: doneCount,
     pendingCount,
     failedCount,
