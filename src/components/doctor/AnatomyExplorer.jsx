@@ -24,6 +24,7 @@ import {
   ANATOMY_SUBSTRUCTURES,
   matchFactsToRegionStrict,
 } from '../../lib/anatomyModel3D'
+import { CLINICAL_BODY_REGIONS } from '../../lib/timelineAnatomy'
 import { SlidingToggle } from '../ui/SlidingToggle'
 import { Anatomy3DCanvas } from './Anatomy3DCanvas'
 
