@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './AuthContext'
+import { useTheme } from './ThemeContext'
 import { useClinicalFocus } from './ClinicalFocusContext'
 import { VoiceTriggerButton } from '../components/ui/VoiceTriggerButton'
 import { apiAudioRequest, apiRequest, apiStreamRequest } from '../lib/api'
@@ -86,6 +87,7 @@ export function VoiceAgentProvider({ children }) {
   const location = useLocation()
   const { profile } = useAuth()
   const focus = useClinicalFocus()
+  const { theme, toggleTheme } = useTheme()
 
   const [open, setOpen] = useState(false)
   const [language, setLanguage] = useState('en-IN')
@@ -426,6 +428,24 @@ export function VoiceAgentProvider({ children }) {
           return
         }
 
+        if (intent.type === 'theme') {
+          const replyLang = intent.replyLang || language
+          const label = intent.labels?.[replyLang] || intent.label
+          const isNight = theme === 'night'
+          const wantsNight =
+            intent.mode === 'dark' ? true : intent.mode === 'light' ? false : !isNight
+          // Only flip when the requested theme differs, so "dark mode" while already
+          // dark never switches back to light. toggleTheme runs the same ink-wipe
+          // transition as the header theme button.
+          if (wantsNight !== isNight) {
+            toggleTheme()
+          }
+          setReplyText(label)
+          setStatus('result')
+          speakText(label)
+          return
+        }
+
         if (intent.type === 'anatomy') {
           const onPage = document.querySelector('[data-testid="anatomy-explorer"]')
           setReplyText(intent.label)
@@ -457,7 +477,7 @@ export function VoiceAgentProvider({ children }) {
         runClinicalQuery(intent.query)
       }, 120)
     },
-    [language, location.pathname, navigate, profile?.role, runClinicalQuery, speakText]
+    [language, location.pathname, navigate, profile?.role, runClinicalQuery, speakText, theme, toggleTheme]
   )
 
   const startListening = useCallback(async () => {

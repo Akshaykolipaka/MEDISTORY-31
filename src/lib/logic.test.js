@@ -45,6 +45,7 @@ import {
   pickPreferredFemaleVoice,
   resolveMicBlockedMessage,
   resolveVoicePatientId,
+  matchThemeCommand,
 } from './voiceCommands.js'
 import {
   THEME_STORAGE_KEY,
@@ -410,4 +411,89 @@ test('numberOdometer splits numeric strings cleanly and computes clamped transla
   assert.equal(getDigitTranslatePercent(9), -90)
   assert.equal(getDigitTranslatePercent(15), -90)
   assert.equal(getDigitTranslatePercent(-2), 0)
+})
+
+test('voiceCommands parses dark, light, and toggle theme commands in English, Hindi, and Telugu', () => {
+  const dark = [
+    'Switch to dark mode',
+    'dark mode',
+    'enable dark mode',
+    'turn on dark mode',
+    'night mode',
+    'Dark Mode.',
+    'डार्क मोड',
+    'डार्क थीम',
+    'డార్క్ మోడ్',
+    'డార్క్ థీమ్',
+  ]
+  const light = [
+    'Switch to light mode',
+    'light mode',
+    'enable light mode',
+    'turn on light mode',
+    'day mode',
+    'लाइट मोड',
+    'लाइट थीम',
+    'లైట్ మోడ్',
+    'లైట్ థీమ్',
+  ]
+  const toggle = ['toggle theme', 'switch theme', 'change theme', 'थीम बदलो', 'థీమ్ మార్చు']
+
+  for (const phrase of dark) {
+    const parsed = parseVoiceIntent(phrase)
+    assert.equal(parsed.type, 'theme', `Expected "${phrase}" to be a theme command, got ${parsed.type}`)
+    assert.equal(parsed.mode, 'dark', `Expected "${phrase}" to request dark mode`)
+  }
+  for (const phrase of light) {
+    const parsed = parseVoiceIntent(phrase)
+    assert.equal(parsed.type, 'theme', `Expected "${phrase}" to be a theme command, got ${parsed.type}`)
+    assert.equal(parsed.mode, 'light', `Expected "${phrase}" to request light mode`)
+  }
+  for (const phrase of toggle) {
+    const parsed = parseVoiceIntent(phrase)
+    assert.equal(parsed.type, 'theme', `Expected "${phrase}" to be a theme command, got ${parsed.type}`)
+    assert.equal(parsed.mode, 'toggle', `Expected "${phrase}" to toggle the theme`)
+  }
+
+  // Localized confirmations for en-IN, hi-IN, and te-IN
+  const english = parseVoiceIntent('Switch to dark mode')
+  assert.equal(english.label, 'Switched to dark mode.')
+  assert.equal(english.labels['en-IN'], 'Switched to dark mode.')
+  assert.equal(english.replyLang, null)
+  const hindi = parseVoiceIntent('डार्क मोड')
+  assert.equal(hindi.replyLang, 'hi-IN')
+  assert.match(hindi.labels['hi-IN'], /डार्क मोड/)
+  const telugu = parseVoiceIntent('లైట్ మోడ్')
+  assert.equal(telugu.replyLang, 'te-IN')
+  assert.match(telugu.labels['te-IN'], /లైట్ మోడ్/)
+  for (const mode of ['dark', 'light', 'toggle']) {
+    const labels = parseVoiceIntent(mode === 'dark' ? 'dark mode' : mode === 'light' ? 'light mode' : 'toggle theme').labels
+    for (const lang of ['en-IN', 'hi-IN', 'te-IN']) {
+      assert.ok(labels[lang] && labels[lang].length > 0, `Missing ${lang} label for ${mode}`)
+    }
+  }
+
+  // Clinical phrases that merely contain "dark" or "light" must stay searches
+  for (const phrase of [
+    'dark urine',
+    'dark stool',
+    'dark stools',
+    'lightheaded',
+    'light headedness',
+    'light sensitivity',
+    'dark',
+    'light',
+    'theme',
+    'dark mode history',
+    'history of dark stools',
+  ]) {
+    const parsed = parseVoiceIntent(phrase, { role: 'doctor', pathname: '/doctor' })
+    assert.equal(parsed.type, 'search', `Expected "${phrase}" to search, got ${parsed.type}`)
+    assert.equal(parsed.query, phrase)
+    assert.equal(matchThemeCommand(phrase.toLowerCase()), null)
+  }
+
+  // Existing navigation commands are unaffected
+  assert.equal(parseVoiceIntent('go home').type, 'navigate')
+  assert.equal(parseVoiceIntent('scroll down').type, 'scroll')
 })

@@ -165,6 +165,88 @@ export function pickPreferredFemaleVoice(voices = [], langCode = 'en-IN') {
   return voices[0] || null
 }
 
+const THEME_REPLY_LABELS = {
+  dark: {
+    'en-IN': 'Switched to dark mode.',
+    'hi-IN': 'डार्क मोड चालू कर दिया गया है।',
+    'te-IN': 'డార్క్ మోడ్‌కు మార్చబడింది.',
+  },
+  light: {
+    'en-IN': 'Switched to light mode.',
+    'hi-IN': 'लाइट मोड चालू कर दिया गया है।',
+    'te-IN': 'లైట్ మోడ్‌కు మార్చబడింది.',
+  },
+  toggle: {
+    'en-IN': 'Switched the theme.',
+    'hi-IN': 'थीम बदल दी गई है।',
+    'te-IN': 'థీమ్ మార్చబడింది.',
+  },
+}
+
+const THEME_PREFIX =
+  '(?:(?:please|kindly)\\s+)?(?:(?:can|could)\\s+you\\s+)?(?:(?:please|kindly)\\s+)?'
+const THEME_SUFFIX = '(?:\\s+(?:please|now|for me))?'
+const THEME_ACTION =
+  '(?:(?:(?:switch|change|turn|set|go|move)(?:\\s+(?:to|into|on))?|(?:enable|activate|use|apply)|make\\s+it)(?:\\s+the)?\\s+)?'
+
+const THEME_DARK_PATTERNS = [
+  new RegExp(
+    '^' + THEME_PREFIX + THEME_ACTION + '(?:dark|night)\\s+(?:mode|theme)(?:\\s+on)?' + THEME_SUFFIX + '$'
+  ),
+  new RegExp('^' + THEME_PREFIX + 'turn\\s+(?:dark|night)\\s+(?:mode|theme)\\s+on' + THEME_SUFFIX + '$'),
+  // Hindi: डार्क मोड, डार्क थीम, नाइट मोड (+ optional चालू करो / ऑन करो / लगाओ)
+  /^(?:कृपया\s+)?(?:डार्क|नाइट)\s*(?:मोड|थीम)(?:\s*(?:को)?\s*(?:चालू करो|चालू करें|चालू कर दो|ऑन करो|ऑन करें|आन करो|चालू|ऑन|आन|लगाओ|लगाएं|लगा दो|करो|करें|कर दो|कर दीजिए))?(?:\s*कृपया)?$/,
+  // Telugu: డార్క్ మోడ్, డార్క్ థీమ్, నైట్ మోడ్ (+ optional చేయి / ఆన్ చేయి / మార్చు / పెట్టు)
+  /^(?:దయచేసి\s+)?(?:డార్క్|డార్క|నైట్)\s*(?:మోడ్|మోడ|థీమ్)(?:\s*(?:కు|కి)?\s*(?:ఆన్\s*చేయి|ఆన్\s*చేయండి|చేయి|చేయండి|మార్చు|మార్చండి|పెట్టు|పెట్టండి))?(?:\s*దయచేసి)?$/,
+]
+
+const THEME_LIGHT_PATTERNS = [
+  new RegExp(
+    '^' + THEME_PREFIX + THEME_ACTION + '(?:light|day)\\s+(?:mode|theme)(?:\\s+on)?' + THEME_SUFFIX + '$'
+  ),
+  new RegExp('^' + THEME_PREFIX + 'turn\\s+(?:light|day)\\s+(?:mode|theme)\\s+on' + THEME_SUFFIX + '$'),
+  // Hindi: लाइट मोड, लाइट थीम, डे मोड
+  /^(?:कृपया\s+)?(?:लाइट|डे)\s*(?:मोड|थीम)(?:\s*(?:को)?\s*(?:चालू करो|चालू करें|चालू कर दो|ऑन करो|ऑन करें|आन करो|चालू|ऑन|आन|लगाओ|लगाएं|लगा दो|करो|करें|कर दो|कर दीजिए))?(?:\s*कृपया)?$/,
+  // Telugu: లైట్ మోడ్, లైట్ థీమ్, డే మోడ్
+  /^(?:దయచేసి\s+)?(?:లైట్|లైట|డే)\s*(?:మోడ్|మోడ|థీమ్)(?:\s*(?:కు|కి)?\s*(?:ఆన్\s*చేయి|ఆన్\s*చేయండి|చేయి|చేయండి|మార్చు|మార్చండి|పెట్టు|పెట్టండి))?(?:\s*దయచేసి)?$/,
+]
+
+const THEME_TOGGLE_PATTERNS = [
+  new RegExp(
+    '^' + THEME_PREFIX + '(?:toggle|switch|change|flip|invert)(?:\\s+the)?\\s+(?:theme|colou?r\\s+theme|appearance)(?:\\s+mode)?' + THEME_SUFFIX + '$'
+  ),
+  new RegExp('^' + THEME_PREFIX + 'toggle(?:\\s+the)?\\s+(?:dark|light|night|day)\\s+mode' + THEME_SUFFIX + '$'),
+  // Hindi: थीम बदलो / थीम बदलें / थीम बदल दो
+  /^(?:कृपया\s+)?थीम\s*(?:को\s*)?(?:बदलो|बदलें|बदले|बदल\s*दो|बदल\s*दीजिए|टॉगल\s*करो)(?:\s*कृपया)?$/,
+  // Telugu: థీమ్ మార్చు / థీమ్ మార్చండి
+  /^(?:దయచేసి\s+)?థీమ్(?:\s*(?:ను|ని))?\s*(?:మార్చు|మార్చండి)(?:\s*దయచేసి)?$/,
+]
+
+function detectUtteranceLanguage(normalized) {
+  if (/[\u0900-\u097F]/.test(normalized)) return 'hi-IN'
+  if (/[\u0C00-\u0C7F]/.test(normalized)) return 'te-IN'
+  return null
+}
+
+/**
+ * Returns 'dark' | 'light' | 'toggle' when the whole utterance is an explicit theme
+ * command, otherwise null. Matching is anchored to the full utterance and requires a
+ * theme word, so clinical phrases ("dark urine", "lightheaded") never match.
+ */
+export function matchThemeCommand(normalizedText) {
+  const text = String(normalizedText || '')
+    .replace(/["'“”‘’]/g, '')
+    .replace(/[\u200C\u200D]/g, '')
+    .replace(/[.?!।]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return null
+  if (THEME_TOGGLE_PATTERNS.some((re) => re.test(text))) return 'toggle'
+  if (THEME_DARK_PATTERNS.some((re) => re.test(text))) return 'dark'
+  if (THEME_LIGHT_PATTERNS.some((re) => re.test(text))) return 'light'
+  return null
+}
+
 /**
  * Parses a spoken or typed voice command locally (no LLM) and maps navigation commands
  * strictly to routes that already exist in Medistory.
@@ -178,6 +260,19 @@ export function parseVoiceIntent(rawText, { role = null, pathname = '/' } = {}) 
   const isDoctor = role === 'doctor'
   const isPatient = role === 'patient'
   const isAdmin = role === 'admin'
+
+  // Theme — explicit theme commands only (never trigger on "dark urine", "lightheaded", etc.)
+  const themeMode = matchThemeCommand(normalized)
+  if (themeMode) {
+    const labels = THEME_REPLY_LABELS[themeMode]
+    return {
+      type: 'theme',
+      mode: themeMode,
+      label: labels['en-IN'],
+      labels,
+      replyLang: detectUtteranceLanguage(normalized),
+    }
+  }
 
   // Go Back — explicit commands only (never trigger on "back pain", "lower back pain", etc.)
   if (
