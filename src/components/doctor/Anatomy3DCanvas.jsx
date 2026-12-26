@@ -135,6 +135,7 @@ export function Anatomy3DCanvas({
   highlightActive = false,
   activeSubstructure = null,
   activeFinding = null,
+  activeDocumentHighlight = null,
   regionSelectionTick = 0,
   onSelectRegion = null,
   onHoverSubstructure = null,
@@ -191,11 +192,11 @@ export function Anatomy3DCanvas({
   }, [regionSelectionTick])
 
   useEffect(() => {
-    if (activeSubstructure || activeFinding) {
+    if (activeSubstructure || activeFinding || activeDocumentHighlight) {
       setPickedIds(null)
       setShowAllAffected(false)
     }
-  }, [activeSubstructure, activeFinding])
+  }, [activeSubstructure, activeFinding, activeDocumentHighlight])
 
   const partsById = useMemo(() => {
     const map = new Map()
@@ -226,6 +227,7 @@ export function Anatomy3DCanvas({
       regionChosen: Boolean(highlightActive),
       activeSubstructure,
       activeFinding,
+      activeDocumentHighlight,
       pickedIds,
       showAllAffected,
     })
@@ -245,6 +247,7 @@ export function Anatomy3DCanvas({
     highlightActive,
     activeSubstructure,
     activeFinding,
+    activeDocumentHighlight,
     pickedIds,
     showAllAffected,
   ])

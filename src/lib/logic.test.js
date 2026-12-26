@@ -1190,3 +1190,194 @@ test('already processed reports skip re-analysis and identity warnings are recog
   )
   assert.equal(shouldConfirmIdentity('Processing failed: TimeoutError'), false)
 })
+
+import {
+  buildYearOptions,
+  filterHistoryByYear,
+  buildPrescriptionHighlightTarget,
+  extractAffectedBodyParts,
+  extractTabletsUsed,
+  extractConsultedDoctors,
+  buildYearHistorySummary,
+} from './yearHistorySummary.js'
+
+test('buildYearOptions spans earliest disease/report year up to currentYear', () => {
+  const documents = [
+    { id: 'doc-2026', filename: 'Knee_Ortho_Rx.pdf', document_date: '2026-04-12' },
+    { id: 'doc-2023', filename: 'Cardiology_Summary.pdf', document_date: '2023-08-20' },
+  ]
+  const facts = [
+    { id: 'f-1', document_id: 'doc-2026', category: 'diagnosis', name: 'Left knee injury', event_date: '2026-04-12' },
+    { id: 'f-2', document_id: 'doc-2023', category: 'diagnosis', name: 'Hypertension', event_date: '2021-05-10' },
+  ]
+  const options = buildYearOptions({ documents, facts, currentYear: 2026 })
+  assert.equal(options[0].value, 'all')
+  assert.equal(options[0].documentCount, 2)
+  assert.deepEqual(
+    options.slice(1).map((o) => o.year),
+    [2026, 2025, 2024, 2023, 2022, 2021]
+  )
+  const opt2026 = options.find((o) => o.value === '2026')
+  assert.equal(opt2026.documentCount, 1)
+  assert.match(opt2026.label, /2026 \(1 prescription\)/)
+  const opt2025 = options.find((o) => o.value === '2025')
+  assert.equal(opt2025.documentCount, 0)
+  assert.equal(opt2025.label, '2025')
+})
+
+test('filterHistoryByYear scopes documents and facts to the chosen year', () => {
+  const documents = [
+    { id: 'doc-26', filename: 'Ortho_2026.pdf', document_date: '2026-03-15' },
+    { id: 'doc-24', filename: 'Cardio_2024.pdf', document_date: '2024-06-02' },
+  ]
+  const facts = [
+    { id: 'f-26', document_id: 'doc-26', category: 'condition', name: 'Left leg knee injury', event_date: '2026-03-15' },
+    { id: 'f-24', document_id: 'doc-24', category: 'medication', name: 'Amlodipine', dosage: '5 mg', event_date: '2024-06-02' },
+    { id: 'f-rej', document_id: 'doc-26', category: 'medication', name: 'RejectedDrug', verification_status: 'rejected', event_date: '2026-03-15' },
+  ]
+
+  const res2026 = filterHistoryByYear({ documents, facts, selectedYear: '2026' })
+  assert.deepEqual(res2026.yearDocuments.map((d) => d.id), ['doc-26'])
+  assert.deepEqual(res2026.yearFacts.map((f) => f.id), ['f-26'])
+
+  const res2024 = filterHistoryByYear({ documents, facts, selectedYear: '2024' })
+  assert.deepEqual(res2024.yearDocuments.map((d) => d.id), ['doc-24'])
+  assert.deepEqual(res2024.yearFacts.map((f) => f.id), ['f-24'])
+
+  const resAll = filterHistoryByYear({ documents, facts, selectedYear: 'all' })
+  assert.equal(resAll.yearDocuments.length, 2)
+  assert.equal(resAll.yearFacts.length, 2)
+})
+
+test('buildPrescriptionHighlightTarget + computeAnatomyHighlights highlights exact left knee for clicked knee prescription', () => {
+  const docKnee = {
+    id: 'doc-knee',
+    filename: 'Deccan_Care_Hospital_Knee_Rx.pdf',
+    document_date: '2026-04-12',
+    affected_body_parts: ['skeletal'],
+    document_summary: 'Left leg knee injury — meniscus strain',
+  }
+  const docUnmapped = {
+    id: 'doc-empty',
+    filename: 'Billing_Receipt.pdf',
+    document_date: '2026-04-13',
+  }
+  const facts = [
+    {
+      id: 'f-knee',
+      document_id: 'doc-knee',
+      category: 'condition',
+      name: 'left leg knee injury',
+      source_text: 'Reported on upload: left leg knee injury',
+      affected_body_parts: ['skeletal'],
+      event_date: '2026-04-12',
+    },
+  ]
+
+  const target = buildPrescriptionHighlightTarget({ doc: docKnee, facts })
+  assert.equal(target.hasMappedBodyPart, true)
+  assert.equal(target.recommendedLayer, 'skeleton')
+  assert.ok(target.regionIds.includes('skeletal'))
+
+  const mockParts = [
+    { id: 'patella_l', name: 'left patella', system: 'skeletal' },
+    { id: 'patella_r', name: 'right patella', system: 'skeletal' },
+    { id: 'femur_l', name: 'left femur', system: 'skeletal' },
+    { id: 'femur_r', name: 'right femur', system: 'skeletal' },
+    { id: 'heart_1', name: 'heart', system: 'cardiac' },
+  ]
+
+  const result = computeAnatomyHighlights({
+    parts: mockParts,
+    facts,
+    activeDocumentHighlight: target,
+  })
+  assert.ok(result.selectedPartIds.includes('patella_l'))
+  assert.ok(!result.selectedPartIds.includes('patella_r'))
+  assert.ok(!result.selectedPartIds.includes('heart_1'))
+  assert.equal(result.conditionHighlights.patella_l, 'high')
+  assert.equal(result.activeHighlightMeta.label, 'Deccan Care Hospital Knee Rx')
+
+  const unmapped = buildPrescriptionHighlightTarget({ doc: docUnmapped, facts })
+  assert.equal(unmapped.hasMappedBodyPart, false)
+})
+
+test('extractAffectedBodyParts, extractTabletsUsed, and extractConsultedDoctors strictly use real records', () => {
+  const documents = [
+    {
+      id: 'doc-1',
+      filename: 'Deccan_Care_Hospital_Ortho_Rx.pdf',
+      document_date: '2026-04-12',
+      hospital_name: 'Deccan Care Hospital',
+      document_summary: 'Consulted Dr. Ramesh Rao for left leg knee injury.',
+      affected_body_parts: ['skeletal'],
+    },
+    {
+      id: 'doc-2',
+      filename: 'Apollo_Heart_Clinic_2026.pdf',
+      document_date: '2026-02-10',
+      doctor_name: 'Dr. Ananya Sharma',
+      hospital_name: 'Apollo Heart Clinic',
+      affected_body_parts: ['heart'],
+    },
+  ]
+  const facts = [
+    {
+      id: 'f-1',
+      document_id: 'doc-1',
+      category: 'condition',
+      name: 'Left leg knee injury',
+      event_date: '2026-04-12',
+      affected_body_parts: ['skeletal'],
+    },
+    {
+      id: 'f-2',
+      document_id: 'doc-1',
+      category: 'medication',
+      name: 'Ibuprofen',
+      dosage: '400',
+      unit: 'mg',
+      event_date: '2026-04-12',
+    },
+    {
+      id: 'f-3',
+      document_id: 'doc-2',
+      category: 'medication',
+      name: 'Amlodipine',
+      value: '5 mg',
+      event_date: '2026-02-10',
+    },
+    {
+      id: 'f-4',
+      document_id: 'doc-2',
+      category: 'diagnosis',
+      name: 'Hypertension',
+      event_date: '2026-02-10',
+    },
+  ]
+
+  const bodyParts = extractAffectedBodyParts({ facts, documents })
+  assert.ok(bodyParts.some((g) => g.regionId === 'skeletal'))
+  assert.ok(bodyParts.some((g) => g.regionId === 'heart'))
+
+  const tablets = extractTabletsUsed({ facts, documents })
+  assert.deepEqual(tablets.map((t) => t.name), ['Ibuprofen', 'Amlodipine'])
+  assert.equal(tablets[0].dosage, '400')
+  assert.equal(tablets[0].unit, 'mg')
+
+  const doctors = extractConsultedDoctors({ facts, documents })
+  assert.deepEqual(doctors.map((d) => d.doctorName), ['Dr. Ramesh Rao', 'Dr. Ananya Sharma'])
+  assert.equal(doctors[0].facilityName, 'Deccan Care Hospital')
+
+  // Strictly NO fake doctors when none are present
+  const emptyDoctors = extractConsultedDoctors({
+    facts: [{ id: 'f-x', category: 'lab', name: 'Hemoglobin', value: '13.5' }],
+    documents: [{ id: 'd-x', filename: 'Lab_Scan_01.pdf', document_date: '2025-01-10' }],
+  })
+  assert.deepEqual(emptyDoctors, [])
+
+  const full = buildYearHistorySummary({ documents, facts, selectedYear: '2026', currentYear: 2026 })
+  assert.equal(full.prescriptions.length, 2)
+  assert.equal(full.tabletsUsed.length, 2)
+  assert.equal(full.consultedDoctors.length, 2)
+})

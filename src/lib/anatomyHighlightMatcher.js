@@ -456,6 +456,7 @@ export function computeAnatomyHighlights({
   regionChosen = false,
   activeSubstructure = null,
   activeFinding = null,
+  activeDocumentHighlight = null,
   pickedIds = null,
   showAllAffected = false,
 } = {}) {
@@ -469,8 +470,18 @@ export function computeAnatomyHighlights({
   }
 
   const hasPicked = Array.isArray(pickedIds) && pickedIds.length > 0
+  const hasDocHighlight = Boolean(
+    activeDocumentHighlight &&
+      ((Array.isArray(activeDocumentHighlight.facts) && activeDocumentHighlight.facts.length > 0) ||
+        (Array.isArray(activeDocumentHighlight.regionIds) && activeDocumentHighlight.regionIds.length > 0))
+  )
   const hasExplicitRequest = Boolean(
-    hasPicked || activeFinding || activeSubstructure || (regionChosen && selectedRegionId) || showAllAffected
+    hasPicked ||
+      hasDocHighlight ||
+      activeFinding ||
+      activeSubstructure ||
+      (regionChosen && selectedRegionId) ||
+      showAllAffected
   )
 
   if (!hasExplicitRequest || !Array.isArray(parts) || parts.length === 0) {
@@ -502,6 +513,57 @@ export function computeAnatomyHighlights({
       badge: 'Selected',
       severity: 'selection',
       color: CLINICAL_HIGHLIGHT_COLORS.selection,
+    }
+  }
+  // 1b. Specific prescription / report clicked on right panel
+  else if (hasDocHighlight) {
+    const docFacts = Array.isArray(activeDocumentHighlight.facts)
+      ? activeDocumentHighlight.facts.filter((f) => f && f.verification_status !== 'rejected')
+      : []
+    let matchedCount = 0
+    let topSeverity = null
+
+    for (const fact of docFacts) {
+      const kind = classifyFactContext(fact)
+      const severity = STATUS_TO_SEVERITY[kind] || 'high'
+      const match = matchFindingToParts(fact, parts)
+      if (match.partIds.length === 0) continue
+      matchedCount++
+      if (!topSeverity || SEVERITY_RANK[severity] > SEVERITY_RANK[topSeverity]) {
+        topSeverity = severity
+      }
+      for (const id of match.partIds) {
+        applySeverity(id, severity)
+      }
+    }
+
+    // Fallback to document-level regionIds when no granular finding matched a mesh
+    if (Object.keys(conditionHighlights).length === 0 && Array.isArray(activeDocumentHighlight.regionIds)) {
+      for (const regionId of activeDocumentHighlight.regionIds) {
+        const regionParts = matchRegionToParts(regionId, parts)
+        if (regionParts.length > 0) {
+          topSeverity = topSeverity || 'high'
+          for (const p of regionParts) applySeverity(p.id, topSeverity)
+        }
+      }
+    }
+
+    selectedPartIds = Object.keys(conditionHighlights)
+    if (selectedPartIds.length > 0) {
+      const sev = topSeverity || 'high'
+      const badgeParts =
+        Array.isArray(activeDocumentHighlight.bodyPartLabels) &&
+        activeDocumentHighlight.bodyPartLabels.length > 0
+          ? activeDocumentHighlight.bodyPartLabels.slice(0, 2).join(', ')
+          : matchedCount > 0
+            ? `${matchedCount} finding${matchedCount === 1 ? '' : 's'}`
+            : 'Prescription'
+      activeHighlightMeta = {
+        label: activeDocumentHighlight.label || 'Prescription highlight',
+        badge: badgeParts,
+        severity: sev,
+        color: SEVERITY_COLOR[sev] || CLINICAL_HIGHLIGHT_COLORS.documented,
+      }
     }
   }
   // 2. Specific finding card clicked on right panel
