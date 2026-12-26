@@ -87,8 +87,8 @@ export function SlidingToggle({
   }[variant] || 'rounded-[10px] bg-[#1525A8]'
 
   const sizeClass = {
-    xs: 'px-2.5 py-1.5 text-[11px] min-h-[32px]',
-    sm: 'px-3 py-1.5 text-xs min-h-[36px]',
+    xs: 'px-2.5 py-1.5 text-[11px] min-h-[36px]',
+    sm: 'px-3 py-1.5 text-xs min-h-[40px]',
     md: 'px-3.5 py-2 text-xs sm:text-[13px] min-h-[40px]',
   }[size] || 'px-3.5 py-2 text-xs sm:text-[13px] min-h-[40px]'
 

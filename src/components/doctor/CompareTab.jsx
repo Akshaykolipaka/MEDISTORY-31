@@ -49,8 +49,8 @@ export function CompareTab({ patientId, onOpenDocument }) {
   }, [patientId])
 
   return (
-    <div className="space-y-5">
-      <section className="daylight-card p-5 flex flex-wrap items-end gap-3">
+    <div className="space-y-5 min-w-0 max-w-full">
+      <section className="daylight-card p-4 sm:p-5 flex flex-wrap items-end gap-3 min-w-0">
         <div className="w-full sm:w-auto">
           <span className="block text-xs font-semibold uppercase tracking-wider text-muted-slate mb-2">
             Compare Mode

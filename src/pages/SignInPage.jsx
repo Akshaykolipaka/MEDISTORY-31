@@ -50,20 +50,23 @@ export function SignInPage() {
           transition={{ duration: prefersReduced ? 0 : 0.34, ease: EASE_OUT }}
           className="relative z-20 border-b border-[#DCD5B9]/90 bg-[#F6F2DF]/88 backdrop-blur-md"
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="mx-auto max-w-6xl px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
             <Link
               to="/"
               data-cursor="Back"
-              className="group inline-flex items-center gap-2 text-sm font-semibold text-[#1525A8] hover:text-[#111D84] whitespace-nowrap transition-colors duration-200"
+              className="group inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-[#1525A8] hover:text-[#111D84] transition-colors duration-200"
             >
-              <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
-              <span>Back to Medistory</span>
+              <ArrowLeft className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:-translate-x-0.5" />
+              <span className="truncate">
+                <span className="sm:hidden">Back</span>
+                <span className="hidden sm:inline">Back to Medistory</span>
+              </span>
             </Link>
 
-            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <VoiceTriggerButton />
               <Link to="/" data-cursor="Home" className="shrink-0">
-                <MedistoryLogo size="sm" />
+                <MedistoryLogo size="sm" className="max-[380px]:[&_.font-display]:hidden" />
               </Link>
             </div>
           </div>
@@ -90,7 +93,7 @@ export function SignInPage() {
                 initial={prefersReduced ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: prefersReduced ? 0 : 0.36, delay: prefersReduced ? 0 : 0.08, ease: EASE_OUT }}
-                className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-[-0.025em] leading-[1.08] text-[#1525A8] text-balance"
+                className="font-display text-[1.7rem] sm:text-4xl lg:text-[42px] font-bold tracking-[-0.025em] leading-[1.12] sm:leading-[1.08] text-[#1525A8] text-balance"
               >
                 Sign in as a Patient, Doctor, or Admin
               </motion.h1>

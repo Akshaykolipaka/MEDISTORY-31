@@ -14,12 +14,12 @@ export function LabTrendChart({ labs = [] }) {
       {series.map((item, idx) => (
         <section
           key={item.key}
-          className="print-card rounded-[22px] border border-[#DCD5B9] bg-[#FFFDF5] p-5 shadow-card"
+          className="print-card min-w-0 max-w-full overflow-hidden rounded-[22px] border border-[#DCD5B9] bg-[#FFFDF5] p-4 sm:p-5 shadow-card"
         >
-          <h3 className="font-display text-sm font-bold text-[#1525A8]">
+          <h3 className="font-display text-sm font-bold text-[#1525A8] break-anywhere">
             {item.name} Trend Over Time{item.unit ? ` (${item.unit})` : ''}
           </h3>
-          <div className="mt-4 h-52 w-full">
+          <div className="mt-4 h-48 sm:h-52 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={item.points} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E8E3CC" vertical={false} />

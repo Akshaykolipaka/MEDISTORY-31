@@ -109,9 +109,9 @@ export function PatientDashboard() {
       ) : (
         <div className="space-y-6">
           <div className="grid gap-5 lg:grid-cols-12">
-            <div className="lg:col-span-5 daylight-card relative overflow-hidden p-6 flex items-center justify-between gap-4">
+            <div className="lg:col-span-5 daylight-card relative overflow-hidden p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4 min-w-0">
               <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 space-y-1.5">
+              <div className="relative z-10 min-w-0 space-y-1.5">
                 <h2 className="font-display text-xl font-bold text-primary-navy">My Health Story</h2>
                 <p className="text-xs text-muted-slate">
                   <NumberOdometer value={factsCount} /> facts · <NumberOdometer value={docsCount} /> PDFs

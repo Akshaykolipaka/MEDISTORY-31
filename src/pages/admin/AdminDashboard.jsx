@@ -53,7 +53,7 @@ export function AdminDashboard() {
         <ErrorState message={error} onRetry={loadStats} />
       ) : (
         <div className="space-y-6">
-          <section aria-label="System metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <section aria-label="System metrics" className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 min-w-0">
             {statItems.map((item) => {
               const Icon = item.icon
               return (
@@ -75,11 +75,11 @@ export function AdminDashboard() {
             })}
           </section>
 
-          <div className="grid gap-5 lg:grid-cols-12">
-            <section className="lg:col-span-8 daylight-lavender-card relative overflow-hidden p-6">
+          <div className="grid gap-5 lg:grid-cols-12 min-w-0">
+            <section className="lg:col-span-8 daylight-lavender-card relative overflow-hidden p-4 sm:p-6 min-w-0">
               <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex items-center justify-between gap-2">
-                <div>
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-primary-navy">
                     Document Pipeline Breakdown
                   </h2>
@@ -91,7 +91,7 @@ export function AdminDashboard() {
                   Live Counts
                 </span>
               </div>
-              <div className="relative z-10 mt-6 h-64 w-full">
+              <div className="relative z-10 mt-6 h-56 sm:h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#DCD5B9" vertical={false} />

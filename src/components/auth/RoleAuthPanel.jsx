@@ -473,7 +473,7 @@ export function RoleAuthPanel({
         <div
           role="tablist"
           aria-label="Select account role"
-          className="relative grid grid-cols-3 rounded-2xl border border-[#DCD5B9] bg-[#EFEAD5] p-1"
+          className="relative grid grid-cols-3 rounded-2xl border border-[#DCD5B9] bg-[#EFEAD5] p-1 min-w-0"
         >
           {ROLE_OPTIONS.map((role) => {
             const Icon = role.icon
@@ -486,7 +486,7 @@ export function RoleAuthPanel({
                 aria-selected={active}
                 data-cursor="Select"
                 onClick={() => handleSelectRole(role.id)}
-                className={`relative z-10 flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors duration-200 ${
+                className={`relative z-10 flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 min-h-[42px] text-xs font-semibold transition-colors duration-200 ${
                   active ? 'text-[#F6F2DF]' : 'text-[#11163A] hover:text-[#1525A8]'
                 }`}
               >

@@ -75,15 +75,15 @@ export function LandingPage() {
   }, [])
 
   return (
-    <div className="relative z-10 min-h-screen text-[#11163A] flex flex-col">
+    <div className="relative z-10 min-h-screen text-[#11163A] flex flex-col overflow-x-clip">
       {/* Sleek 2px Royal Ultramarine Scroll Progress Hairline */}
       <ScrollProgressHairline />
 
       {/* Clean Editorial Top Navigation (3-zone contract, single-line links) */}
       <header className="sticky top-0 z-30 border-b border-[#DCD5B9] bg-[#F6F2DF]/95 backdrop-blur-sm">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          <Link to="/" data-cursor="Home" className="shrink-0 whitespace-nowrap">
-            <MedistoryLogo size="sm" />
+        <div className="mx-auto max-w-6xl px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-8 min-w-0">
+          <Link to="/" data-cursor="Home" className="min-w-0 shrink">
+            <MedistoryLogo size="sm" className="max-[380px]:[&_.font-display]:hidden" />
           </Link>
 
           <nav
@@ -119,13 +119,13 @@ export function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <VoiceTriggerButton />
             <ThemeToggleButton />
             <Link
               to="/signin"
               data-cursor="Sign in"
-              className="btn-ios-primary px-4 sm:px-5 min-h-[44px] text-xs sm:text-sm shrink-0 whitespace-nowrap"
+              className="btn-ios-primary px-3 sm:px-5 min-h-[44px] text-xs sm:text-sm shrink-0 whitespace-nowrap"
             >
               Sign In
             </Link>
@@ -157,17 +157,17 @@ export function LandingPage() {
                 <p className="hero-enter-d1 font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#1525A8]">
                   Evidence-First Clinical History
                 </p>
-                <h1 className="hero-enter-d2 font-display text-4xl sm:text-5xl lg:text-[62px] font-bold tracking-[-0.032em] leading-[1.03] text-[#1525A8] text-balance">
+                <h1 className="hero-enter-d2 font-display text-[2rem] sm:text-5xl lg:text-[62px] font-bold tracking-[-0.032em] leading-[1.08] sm:leading-[1.03] text-[#1525A8] text-balance">
                   See what matters most in every medical record.
                 </h1>
                 <p className="hero-enter-d3 text-base sm:text-lg text-[#4B5172] leading-relaxed max-w-lg">
                   Connect scattered medical PDFs and captured prescriptions into a verified timeline, surface record conflicts with source citations, and review a focused 20-second clinical brief.
                 </p>
-                <div className="hero-enter-d4 flex flex-wrap items-center gap-3 pt-1">
+                <div className="hero-enter-d4 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
                   <Link
                     to="/signin"
                     data-cursor="Sign in"
-                    className="btn-ios-primary px-6 sm:px-7 py-3 min-h-[46px] text-sm sm:text-base"
+                    className="btn-ios-primary w-full sm:w-auto px-6 sm:px-7 py-3 min-h-[46px] text-sm sm:text-base"
                   >
                     <Upload className="h-4 w-4 shrink-0" />
                     Upload Report / Sign In
@@ -176,7 +176,7 @@ export function LandingPage() {
                     href="#story-chapter"
                     data-cursor="Scroll"
                     onClick={(e) => handleAnchor(e, '#story-chapter')}
-                    className="btn-ios-secondary px-5 sm:px-6 py-3 min-h-[46px] text-sm sm:text-base"
+                    className="btn-ios-secondary w-full sm:w-auto px-5 sm:px-6 py-3 min-h-[46px] text-sm sm:text-base"
                   >
                     See How It Works
                     <ArrowDown className="h-4 w-4 shrink-0" />

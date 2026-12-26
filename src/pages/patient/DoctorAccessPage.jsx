@@ -92,7 +92,7 @@ export function DoctorAccessPage() {
                 value={doctorEmail}
                 onChange={(e) => setDoctorEmail(e.target.value)}
                 placeholder="doctor@hospital.org"
-                className="input-ios w-full sm:flex-1 sm:min-w-[240px]"
+                className="input-ios w-full sm:flex-1 min-w-0"
               />
               <button type="submit" disabled={granting} className="btn-ios-primary w-full sm:w-auto px-5">
                 <UserPlus className="h-4 w-4" />

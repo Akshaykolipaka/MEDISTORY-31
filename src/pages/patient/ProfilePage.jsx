@@ -113,13 +113,13 @@ export function ProfilePage() {
         <div className="daylight-card relative overflow-hidden p-6 max-w-2xl space-y-5">
           <DaylightWaveBackdrop variant="lavender" />
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
                 <UserCheck className="h-5 w-5" />
               </div>
-              <div>
-                <h2 className="font-display text-lg font-bold text-primary-navy">{patient?.full_name}</h2>
-                <p className="text-xs text-muted-slate">{profile?.email}</p>
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-bold text-primary-navy break-anywhere">{patient?.full_name}</h2>
+                <p className="text-xs text-muted-slate filename-text">{profile?.email}</p>
               </div>
             </div>
 

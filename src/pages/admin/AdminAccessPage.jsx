@@ -88,8 +88,8 @@ export function AdminAccessPage() {
       ) : error ? (
         <ErrorState message={error} onRetry={loadAll} />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <section className="lg:col-span-4 daylight-card p-6 h-fit">
+        <div className="grid gap-6 lg:grid-cols-12 min-w-0">
+          <section className="lg:col-span-4 daylight-card p-4 sm:p-6 h-fit min-w-0">
             <h2 className="font-display text-base font-bold text-primary-navy">Assign Clinician</h2>
             <form onSubmit={handleAssign} className="mt-4 space-y-4">
               <div>
@@ -149,7 +149,7 @@ export function AdminAccessPage() {
             </form>
           </section>
 
-          <section className="lg:col-span-8">
+          <section className="lg:col-span-8 min-w-0">
             {assignments.length === 0 ? (
               <EmptyState
                 icon={KeyRound}
@@ -160,16 +160,16 @@ export function AdminAccessPage() {
               <div className="daylight-card overflow-hidden">
                 <div className="divide-y divide-warm-border">
                   {assignments.map((row) => (
-                    <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
-                      <div>
-                        <p className="font-semibold text-primary-navy">
+                    <div key={row.id} className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-warm-canvas/60 min-w-0">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-primary-navy break-anywhere">
                           {row.doctor?.full_name} → {row.patient?.full_name}
                         </p>
-                        <p className="text-xs text-muted-slate">
+                        <p className="text-xs text-muted-slate filename-text">
                           {row.doctor?.email} · {row.patient?.patient_code}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <span
                           className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold capitalize ${
                             row.status === 'active'

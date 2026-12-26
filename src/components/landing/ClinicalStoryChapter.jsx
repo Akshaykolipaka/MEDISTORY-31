@@ -139,7 +139,7 @@ function PaperStackArt({
               className="pointer-events-none absolute inset-0 rounded-lg border-2 border-[#1525A8] bg-[#1525A8]/5"
               style={boxStyle}
             />
-            <span className="relative font-serif italic text-sm sm:text-[15px] text-[#1E2952] leading-tight whitespace-nowrap">
+            <span className="relative min-w-0 font-serif italic text-sm sm:text-[15px] text-[#1E2952] leading-tight break-anywhere sm:whitespace-nowrap">
               Rx &nbsp;Tab. Amaryl 1-0-0
             </span>
             <span
@@ -163,7 +163,7 @@ function PaperStackArt({
               className="pointer-events-none absolute inset-0 rounded-lg border-2 border-dashed border-[#B45309] bg-[#D97706]/10"
               style={boxStyle}
             />
-            <span className="relative font-serif italic text-sm sm:text-[15px] text-[#1E2952] leading-tight whitespace-nowrap">
+            <span className="relative min-w-0 font-serif italic text-sm sm:text-[15px] text-[#1E2952] leading-tight break-anywhere sm:whitespace-nowrap">
               Tab. Glycomet 500 —
             </span>
             <span
@@ -179,7 +179,7 @@ function PaperStackArt({
 
           {/* Line 3: Tab. Telma 40 OD */}
           <div className="rounded-lg px-2 py-1.5 flex items-center justify-between gap-2">
-            <span className="font-serif italic text-sm sm:text-[15px] text-[#1E2952] leading-tight whitespace-nowrap">
+            <span className="min-w-0 font-serif italic text-sm sm:text-[15px] text-[#1E2952] leading-tight break-anywhere sm:whitespace-nowrap">
               Tab. Telma 40 OD
             </span>
             <span className="font-mono text-[10px] text-[#535775] shrink-0">
@@ -197,7 +197,7 @@ function PaperStackArt({
               className="pointer-events-none absolute inset-0 rounded-lg border-2 border-[#1525A8] bg-[#1525A8]/5"
               style={boxStyle}
             />
-            <span className="relative font-mono text-[11px] tabular-nums text-[#11163A] whitespace-nowrap">
+            <span className="relative min-w-0 font-mono text-[11px] tabular-nums text-[#11163A] break-anywhere sm:whitespace-nowrap">
               BP 142/88 · <strong className="text-[#B91C1C]">HbA1c 9.1%</strong>
             </span>
             <span

@@ -149,11 +149,11 @@ export function DemoWorkspacePage() {
   }
 
   return (
-    <div className="min-h-dvh bg-parchment px-4 py-6 text-ink">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <header className="rounded-[6px] cobalt-scanlines p-5 text-parchment">
+    <div className="min-h-dvh bg-parchment px-4 py-6 text-ink overflow-x-clip">
+      <div className="mx-auto max-w-6xl min-w-0 space-y-5">
+        <header className="rounded-[6px] cobalt-scanlines p-4 sm:p-5 text-parchment min-w-0">
           <p className="text-[11px] uppercase tracking-[0.16em]">Medistory demo workspace</p>
-          <h1 className="font-display text-3xl">Spotlight voice, salt search, and organ mapping</h1>
+          <h1 className="font-display text-2xl sm:text-3xl break-anywhere">Spotlight voice, salt search, and organ mapping</h1>
           <p className="mt-1 text-sm text-parchment/85">Synthetic fixture record for local verification. Not a diagnosis.</p>
         </header>
 

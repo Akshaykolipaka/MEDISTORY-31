@@ -30,15 +30,15 @@ export function EmergencyPassportView() {
   }, [token])
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col overflow-x-clip">
       <DisclaimerBanner />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
+      <main className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 py-8 sm:py-10">
         {loading ? (
           <LoadingSkeleton rows={4} />
         ) : error ? (
           <ErrorState title="Emergency Passport Unavailable" message={error} onRetry={loadPassport} />
         ) : data && (
-          <div className="rounded-[32px] border border-warm-border bg-gradient-to-br from-white via-[#FCFBFE] to-[#EFEDFD] p-8 shadow-soft space-y-6">
+          <div className="rounded-[32px] border border-warm-border bg-gradient-to-br from-white via-[#FCFBFE] to-[#EFEDFD] p-4 sm:p-8 shadow-soft space-y-6 min-w-0 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warm-border pb-4">
               <div>
                 <div className="mb-3">

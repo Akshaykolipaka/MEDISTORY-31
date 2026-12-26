@@ -11,7 +11,7 @@ function RecordClarityCard({ hovered }) {
   return (
     <div
       data-cursor="Verified"
-      className={`${GLASS_CARD_CLASS} px-3.5 py-3 w-[166px] sm:w-[174px]`}
+      className={`${GLASS_CARD_CLASS} px-3.5 py-3 w-full max-w-[174px] lg:w-[166px] lg:max-w-none`}
     >
       <div className="flex items-center justify-between mb-1.5">
         <span className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#1525A8]">
@@ -70,7 +70,7 @@ function LiveEcgCard({ hovered, reducedMotion }) {
   return (
     <div
       data-cursor="Signal"
-      className={`${GLASS_CARD_CLASS} px-3.5 py-2.5 w-[178px] sm:w-[190px]`}
+      className={`${GLASS_CARD_CLASS} px-3.5 py-2.5 w-full max-w-[190px] lg:w-[178px] lg:max-w-none`}
     >
       <div className="flex items-center justify-between gap-2 mb-1">
         <span className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#535775]">
@@ -138,7 +138,7 @@ function VerifiedMedsCard() {
   return (
     <div
       data-cursor="Formulary"
-      className={`${GLASS_CARD_CLASS} px-3.5 py-2.5 w-[184px] sm:w-[196px]`}
+      className={`${GLASS_CARD_CLASS} px-3.5 py-2.5 w-full max-w-[196px] lg:w-[184px] lg:max-w-none`}
     >
       <p className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#535775] mb-1.5">
         Verified Meds
@@ -164,7 +164,7 @@ function CitedBriefCard() {
   return (
     <div
       data-cursor="Brief"
-      className={`${GLASS_CARD_CLASS} px-3.5 py-2.5 w-[176px] sm:w-[186px]`}
+      className={`${GLASS_CARD_CLASS} px-3.5 py-2.5 w-full max-w-[186px] lg:w-[176px] lg:max-w-none`}
     >
       <div className="flex items-center gap-2 mb-1">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E11D48]/12 text-[#BE123C]">

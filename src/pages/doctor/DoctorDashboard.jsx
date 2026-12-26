@@ -62,15 +62,15 @@ export function DoctorDashboard() {
       subtitle="Scan a patient's MedistoryID QR or enter their ID to open their full clinical history"
       navItems={DOCTOR_NAV}
     >
-      <div className="mx-auto max-w-2xl py-4 sm:py-8 space-y-6">
+      <div className="mx-auto max-w-2xl min-w-0 py-4 sm:py-8 space-y-6">
         <section
           aria-label="Scan Patient MedistoryID"
           data-testid="doctor-qr-hub"
-          className="daylight-card relative overflow-hidden p-7 sm:p-10 text-center space-y-6"
+          className="daylight-card relative overflow-hidden p-4 sm:p-10 text-center space-y-6 min-w-0"
         >
           <DaylightWaveBackdrop variant="lavender" />
 
-          <div className="relative z-10 flex flex-col items-center gap-3">
+          <div className="relative z-10 flex flex-col items-center gap-3 min-w-0">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-pale-lavender px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-secondary-navy">
               <ShieldCheck className="h-3.5 w-3.5" />
               MedistoryID Instant Access
@@ -80,7 +80,7 @@ export function DoctorDashboard() {
               <QrCode className="h-8 w-8" />
             </div>
 
-            <div className="space-y-1.5 max-w-md">
+            <div className="space-y-1.5 max-w-md min-w-0">
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-primary-navy">
                 Scan Patient&apos;s MedistoryID
               </h2>
@@ -95,23 +95,23 @@ export function DoctorDashboard() {
               type="button"
               onClick={() => setScannerOpen(true)}
               data-testid="doctor-scan-qr-btn"
-              className="btn-ios-primary px-7 py-3.5 min-h-[48px] text-sm shadow-[0_12px_28px_rgba(21,37,168,0.26)]"
+              className="btn-ios-primary w-full sm:w-auto max-w-full px-5 sm:px-7 py-3.5 min-h-[48px] text-sm whitespace-normal shadow-[0_12px_28px_rgba(21,37,168,0.26)]"
             >
               <QrCode className="h-4.5 w-4.5" />
               Scan Patient&apos;s MedistoryID QR
             </button>
           </div>
 
-          <div className="relative z-10 flex items-center gap-3 pt-1">
+          <div className="relative z-10 flex items-center gap-3 pt-1 min-w-0">
             <div className="h-px flex-1 bg-warm-border" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-slate">
+            <span className="min-w-0 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-slate break-anywhere">
               or enter MedistoryID / token directly
             </span>
             <div className="h-px flex-1 bg-warm-border" />
           </div>
 
-          <form onSubmit={handleManualOpen} className="relative z-10 flex flex-col sm:flex-row gap-2.5">
-            <div className="relative flex-1">
+          <form onSubmit={handleManualOpen} className="relative z-10 flex flex-col sm:flex-row gap-2.5 min-w-0">
+            <div className="relative flex-1 min-w-0">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-slate" />
               <input
                 type="text"

@@ -421,9 +421,9 @@ export function BriefTab({
               type="button"
               data-cursor="View"
               onClick={() => onOpenDocument(src.document_id, 1)}
-              className="btn-ios-secondary px-3.5 py-1.5 min-h-[34px] text-xs"
+              className="btn-ios-secondary max-w-full px-3.5 py-1.5 min-h-[40px] text-xs whitespace-normal"
             >
-              {src.filename} {src.document_date ? `(${src.document_date})` : ''}
+              <span className="filename-text">{src.filename}</span> {src.document_date ? `(${src.document_date})` : ''}
               <ExternalLink className="h-3 w-3" />
             </button>
           ))}

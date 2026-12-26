@@ -290,7 +290,7 @@ export function Anatomy3DCanvas({
           'radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.06) 0%, rgba(15,18,23,0.45) 75%), radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px)',
         backgroundSize: '100% 100%, 22px 22px',
       }}
-      className="relative mx-auto w-full min-w-0 max-w-full h-[460px] sm:h-[540px] rounded-2xl border border-[#2C3240] shadow-[0_22px_52px_rgba(12,15,24,0.34),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden"
+      className="relative mx-auto w-full min-w-0 max-w-full h-[min(460px,78vw)] sm:h-[540px] rounded-2xl border border-[#2C3240] shadow-[0_22px_52px_rgba(12,15,24,0.34),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden"
     >
       <style>{ANATOMY_STUDIO_SCENE_CSS}</style>
 
