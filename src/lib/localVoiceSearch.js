@@ -10,6 +10,12 @@ const QUERY_ALIASES = {
   kidney: ['kidney', 'renal', 'creatinine', 'egfr'],
 }
 
+const MEDICATION_TERMS = new Set([
+  'metformin', 'glucophage', 'glycomet', 'insulin', 'levothyroxine', 'thyronorm',
+  'telmisartan', 'amlodipine', 'telma', 'atorvastatin', 'rosuvastatin',
+  'salbutamol', 'budesonide', 'montelukast',
+])
+
 function blob(row) {
   return [row?.name, row?.normalized_name, row?.value, row?.dosage, row?.source_text, row?.filename, row?.event_date]
     .filter(Boolean)
@@ -17,10 +23,24 @@ function blob(row) {
     .toLowerCase()
 }
 
+function containsPhrase(text, phrase) {
+  if (!phrase) return false
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`).test(text)
+}
+
+// Expand aliases when the query IS a known term ("sugar", "bp") or CONTAINS one
+// ("show diabetes", "diabetes history"), matching the backend condition catalog behaviour.
 function queryTokens(query) {
   const q = String(query || '').trim().toLowerCase()
-  const extra = QUERY_ALIASES[q] || []
-  return [q, ...extra]
+  const extra = []
+  for (const [key, aliases] of Object.entries(QUERY_ALIASES)) {
+    const group = [key, ...aliases]
+    // Only condition words/keys trigger expansion; a drug name ("metformin") keeps its plain lookup.
+    const triggers = group.filter((alias) => !MEDICATION_TERMS.has(alias))
+    if (triggers.some((alias) => containsPhrase(q, alias))) extra.push(...group)
+  }
+  return [...new Set([q, ...extra].filter(Boolean))]
 }
 
 function matchesQuery(row, tokens) {
@@ -40,7 +60,10 @@ export function localSearchSnapshot(snapshot, query) {
       medication_indicated_context: [],
       matching_tablets: [],
       matching_records: [],
-      same_salt_duplicates: snapshot?.duplicate_medications || [],
+      same_salt_duplicates: (snapshot?.duplicate_medications || []).filter((item) => {
+        const salt = String(item.normalized_name || '').toLowerCase()
+        return Boolean(salt) && tokens.some((token) => token && (salt.includes(token) || token.includes(salt)))
+      }),
       all_organ_hotspots: snapshot?.organ_hotspots || buildOrganHotspots(facts),
       answer_text: '',
       llm_used: false,
@@ -113,7 +136,10 @@ export function localSearchSnapshot(snapshot, query) {
     medication_indicated_context: indicated,
     matching_tablets: tablets,
     matching_records: records,
-    same_salt_duplicates: snapshot?.duplicate_medications || [],
+    same_salt_duplicates: (snapshot?.duplicate_medications || []).filter((item) => {
+        const salt = String(item.normalized_name || '').toLowerCase()
+        return Boolean(salt) && tokens.some((token) => token && (salt.includes(token) || token.includes(salt)))
+      }),
     matched_condition: null,
     all_organ_hotspots: snapshot?.organ_hotspots || buildOrganHotspots(facts),
     answer_text: `${parts.join(' ')} This is a stored-record lookup, not a diagnosis.`,

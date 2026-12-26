@@ -200,7 +200,7 @@ export function parseVoiceIntent(rawText, { role = null, pathname = '/' } = {}) 
     normalized.includes('नीचे स्क्रॉल') ||
     normalized === 'नीचे जाओ' ||
     normalized === 'క్రిందికి' ||
-    normalized.includes('క్రిందికి స్क्रోల్')
+    normalized.includes('క్రిందికి స్క్రోల్')
   ) {
     return {
       type: 'scroll',
@@ -216,7 +216,7 @@ export function parseVoiceIntent(rawText, { role = null, pathname = '/' } = {}) 
     normalized.includes('ऊपर स्क्रॉल') ||
     normalized === 'ऊपर जाओ' ||
     normalized === 'పైకి' ||
-    normalized.includes('పైకి స్क्रోల్')
+    normalized.includes('పైకి స్క్రోల్')
   ) {
     return {
       type: 'scroll',
