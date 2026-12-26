@@ -6,6 +6,11 @@ import re
 from typing import Optional
 
 from app.core.auth import get_supabase_admin
+from app.services.clinical_scope import (
+    filter_clinical_facts,
+    filter_clinical_pages,
+    filter_processed_documents,
+)
 
 
 def _tokens(question: str, limit: int = 8) -> list[str]:
@@ -22,7 +27,7 @@ def load_structured_clinical_context(patient_id: str) -> dict:
                 "id, document_id, category, name, normalized_name, value, unit, dosage, frequency, event_date, "
                 "source_page, source_text, verification_status, created_at, affected_body_parts, "
                 "reference_range, abnormal_flag, numeric_value, start_date, end_date, "
-                "document:medical_documents(filename, hospital_name, document_date)"
+                "document:medical_documents(filename, hospital_name, document_date, processing_status)"
             )
             .eq("patient_id", patient_id)
             .neq("verification_status", "rejected")
@@ -37,7 +42,7 @@ def load_structured_clinical_context(patient_id: str) -> dict:
             .select(
                 "id, document_id, category, name, normalized_name, value, unit, dosage, frequency, event_date, "
                 "source_page, source_text, verification_status, created_at, "
-                "document:medical_documents(filename, hospital_name, document_date)"
+                "document:medical_documents(filename, hospital_name, document_date, processing_status)"
             )
             .eq("patient_id", patient_id)
             .neq("verification_status", "rejected")
@@ -52,7 +57,7 @@ def load_structured_clinical_context(patient_id: str) -> dict:
             sb.table("medical_documents")
             .select(
                 "id, patient_id, filename, doc_type, hospital_name, document_date, created_at, "
-                "document_summary, diseases, affected_body_parts"
+                "processing_status, document_summary, diseases, affected_body_parts"
             )
             .eq("patient_id", patient_id)
             .order("document_date", desc=False)
@@ -63,7 +68,7 @@ def load_structured_clinical_context(patient_id: str) -> dict:
     except Exception:
         docs = (
             sb.table("medical_documents")
-            .select("id, patient_id, filename, doc_type, hospital_name, document_date, created_at")
+            .select("id, patient_id, filename, doc_type, hospital_name, document_date, created_at, processing_status")
             .eq("patient_id", patient_id)
             .order("document_date", desc=False)
             .execute()
@@ -80,6 +85,7 @@ def load_structured_clinical_context(patient_id: str) -> dict:
         .data
         or []
     )
+    docs = filter_processed_documents(docs or [])
     pages = []
     if docs:
         pages = (
@@ -101,9 +107,12 @@ def load_structured_clinical_context(patient_id: str) -> dict:
         .data
         or []
     )
+    facts = filter_clinical_facts(facts or [], docs)
+    pages = filter_clinical_pages(pages, docs)
+    visits = [visit for visit in visits if not visit.get("document_id") or str(visit.get("document_id")) in {str(d["id"]) for d in docs}]
     return {
-        "facts": facts or [],
-        "documents": docs or [],
+        "facts": facts,
+        "documents": docs,
         "visits": visits,
         "pages": pages,
         "alerts": alerts,
@@ -199,6 +208,8 @@ def retrieve_hybrid_chunks(
             )
             for row in rpc_rows:
                 doc = docs_by_id.get((row.get("document_id") or "").lower()) or docs_by_id.get(row.get("document_id") or "") or {}
+                if not doc:
+                    continue
                 excerpt = (row.get("text") or "").strip()[:2600]
                 key = (row.get("document_id"), int(row.get("page_number") or 1), excerpt[:80])
                 if not excerpt or key in seen:

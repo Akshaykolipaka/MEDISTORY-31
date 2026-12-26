@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.core.auth import get_supabase_admin
 from app.prompts.loader import load_prompt
 from app.services.compare_service import compute_facts_hash
+from app.services.clinical_scope import filter_clinical_facts
 from app.services.gemini_client import generate_structured_json
 
 BUCKET_NAME = "medical-documents"
@@ -434,6 +435,7 @@ def build_and_store_patient_dossier(
         .data
         or []
     )
+    facts = filter_clinical_facts(facts, docs)
     visits = (
         sb.table("medical_visits")
         .select("*")

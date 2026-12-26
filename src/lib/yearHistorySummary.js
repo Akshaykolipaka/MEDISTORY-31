@@ -4,6 +4,7 @@ import { classifyFactContext } from './anatomyGating.js'
 import { matchFactsToRegionStrict } from './anatomyModel3D.js'
 import { recommendedLayerForRegion } from './anatomyHighlightMatcher.js'
 import { CLINICAL_BODY_REGIONS, normalizeIsoDate } from './timelineAnatomy.js'
+import { documentAllowsClinicalFacts, filterFactsFromProcessedDocuments } from './clinicalScope.js'
 
 const BODY_PART_ALIASES_TO_REGION = {
   heart: 'heart',
@@ -122,10 +123,13 @@ function mapRawBodyPartToRegionId(raw) {
   return null
 }
 
-function getValidFacts(facts) {
-  return Array.isArray(facts)
-    ? facts.filter((f) => f && f.verification_status !== 'rejected')
-    : []
+function getValidFacts(facts, documents) {
+  const scoped = documents
+    ? filterFactsFromProcessedDocuments(facts, documents)
+    : Array.isArray(facts)
+      ? facts
+      : []
+  return scoped.filter((f) => f && f.verification_status !== 'rejected')
 }
 
 function buildDocDateMap(documents) {
@@ -155,7 +159,7 @@ export function buildYearOptions({
   currentYear = new Date().getFullYear(),
 } = {}) {
   const safeDocs = Array.isArray(documents) ? documents.filter(Boolean) : []
-  const validFacts = getValidFacts(facts)
+  const validFacts = getValidFacts(facts, documents)
   const docDateById = buildDocDateMap(safeDocs)
 
   const docCountByYear = new Map()
@@ -245,7 +249,7 @@ export function filterHistoryByYear({
   selectedYear = 'all',
 } = {}) {
   const safeDocs = Array.isArray(documents) ? documents.filter(Boolean) : []
-  const validFacts = getValidFacts(facts)
+  const validFacts = getValidFacts(facts, documents)
   const docDateById = buildDocDateMap(safeDocs)
 
   if (!selectedYear || selectedYear === 'all') {
@@ -284,7 +288,8 @@ export function filterHistoryByYear({
  */
 export function buildPrescriptionHighlightTarget({ doc, facts = [] } = {}) {
   if (!doc) return null
-  const validFacts = getValidFacts(facts)
+  if (!documentAllowsClinicalFacts(doc)) return null
+  const validFacts = getValidFacts(facts, [doc])
   const docFacts = validFacts.filter((f) => f.document_id && f.document_id === doc.id)
 
   const highlightFacts = [...docFacts]
@@ -379,7 +384,7 @@ export function buildPrescriptionHighlightTarget({ doc, facts = [] } = {}) {
  * Extract affected body systems and their real clinical findings for the selected year.
  */
 export function extractAffectedBodyParts({ facts = [], documents = [] } = {}) {
-  const validFacts = getValidFacts(facts)
+  const validFacts = getValidFacts(facts, documents)
   const safeDocs = Array.isArray(documents) ? documents.filter(Boolean) : []
   const docDateById = buildDocDateMap(safeDocs)
 
@@ -488,7 +493,7 @@ export function extractAffectedBodyParts({ facts = [], documents = [] } = {}) {
  * Extract real medications / tablets used during the selected year.
  */
 export function extractTabletsUsed({ facts = [], documents = [] } = {}) {
-  const validFacts = getValidFacts(facts)
+  const validFacts = getValidFacts(facts, documents)
   const safeDocs = Array.isArray(documents) ? documents.filter(Boolean) : []
   const docDateById = buildDocDateMap(safeDocs)
   const docById = new Map(safeDocs.filter((d) => d?.id).map((d) => [d.id, d]))
@@ -569,6 +574,23 @@ const DOCTOR_STOP_WORDS = new Set([
   'dnb',
   'frcs',
   'phd',
+  'diagnosis',
+  'diagnoses',
+  'history',
+  'complaint',
+  'complaints',
+  'examination',
+  'findings',
+  'finding',
+  'advice',
+  'advised',
+  'impression',
+  'assessment',
+  'plan',
+  'hand',
+  'follow',
+  'followup',
+  'review',
 ])
 
 const FACILITY_HINT_RE =
@@ -583,16 +605,20 @@ function cleanDoctorName(raw) {
   if (!s) return null
   // Ensure Dr. prefix if already present or strip duplicate prefix
   const withoutPrefix = s.replace(/^dr\.?\s+/i, '').trim()
-  const tokens = withoutPrefix.split(/\s+/)
+  // Stop at sentence punctuation so "Karthik Murthy. Diagnosis" stays "Karthik Murthy".
+  const sentenceHead = withoutPrefix.split(/(?<=[A-Za-z]{2,})[.!?](?:\s+|$)/)[0].trim()
+  const tokens = sentenceHead.split(/\s+/)
   const kept = []
   for (const tok of tokens) {
-    const cleanTok = tok.replace(/[,:;()]+$/g, '')
+    const endsSentence = /[A-Za-z]{2,}[.!?]$/.test(tok)
+    const cleanTok = tok.replace(/[.,:;()!?]+$/g, '')
     if (!cleanTok) break
     if (/^[0-9]/.test(cleanTok)) break
     if (DOCTOR_STOP_WORDS.has(cleanTok.toLowerCase())) break
     if (!/^[A-Za-z][A-Za-z.'-]*$/.test(cleanTok)) break
-    kept.push(cleanTok)
-    if (kept.length >= 3) break
+    kept.push(cleanTok.replace(/\.$/, ''))
+    if (endsSentence) break
+    if (kept.length >= 4) break
   }
   if (kept.length === 0) return null
   const nameBody = kept.join(' ').replace(/\.$/, '')
@@ -603,7 +629,10 @@ function cleanDoctorName(raw) {
 function extractDoctorMatchesFromText(text) {
   if (!text || typeof text !== 'string') return []
   const matches = []
-  const re = /\bDr\.?\s+([A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,3})/g
+  // Allow initials such as "S." / "K." but do not let a sentence-ending period
+  // carry the next capitalized word into the doctor name.
+  const re =
+    /\bDr\.?\s+((?:[A-Z]\.\s*)*[A-Z][A-Za-z'-]+(?:\s+(?:[A-Z]\.|[A-Z][A-Za-z'-]+)){0,3})(?=\s|[.,;:!?)]|$)/g
   let m
   while ((m = re.exec(text)) !== null) {
     const cleaned = cleanDoctorName(m[1])
@@ -636,7 +665,7 @@ function extractFacilityFromFilename(filename) {
  * Strictly NEVER fabricates doctor names.
  */
 export function extractConsultedDoctors({ facts = [], documents = [] } = {}) {
-  const validFacts = getValidFacts(facts)
+  const validFacts = getValidFacts(facts, documents)
   const safeDocs = Array.isArray(documents) ? documents.filter(Boolean) : []
   const docDateById = buildDocDateMap(safeDocs)
   const docById = new Map(safeDocs.filter((d) => d?.id).map((d) => [d.id, d]))
@@ -677,6 +706,7 @@ export function extractConsultedDoctors({ facts = [], documents = [] } = {}) {
 
   // 1. Inspect documents
   for (const doc of safeDocs) {
+    if (!documentAllowsClinicalFacts(doc)) continue
     const docDate = resolveDocumentIsoDate(doc)
     const docTitle = cleanDocumentTitle(doc)
     const directDoctor =

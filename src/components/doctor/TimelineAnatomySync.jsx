@@ -27,6 +27,8 @@ import { classifyRegionContext, evaluateAnatomyReadiness } from '../../lib/anato
 import { ANATOMY_LAYERS, matchFactsToRegionStrict } from '../../lib/anatomyModel3D'
 import { CLINICAL_BODY_REGIONS, formatShortDate } from '../../lib/timelineAnatomy'
 import { buildYearHistorySummary } from '../../lib/yearHistorySummary'
+import { formatMedicationDose } from '../../lib/medicationDose'
+import { formatProcessedReportLabel } from '../../lib/clinicalScope'
 
 const GENDER_LABELS = {
   female: 'Female',
@@ -230,7 +232,7 @@ export function TimelineAnatomySync({
   }
 
   const statusSubtitle = overallReadiness.ready
-    ? `Interactive 3D Clinical Atlas · ${overallReadiness.processedCount} processed report${overallReadiness.processedCount === 1 ? '' : 's'}`
+    ? `Interactive 3D Clinical Atlas · ${formatProcessedReportLabel(overallReadiness.processedCount, overallReadiness.totalCount)}`
     : overallReadiness.pendingCount > 0
       ? `Interactive 3D Clinical Atlas · ${overallReadiness.pendingCount} report${overallReadiness.pendingCount === 1 ? '' : 's'} processing`
       : 'Interactive 3D Clinical Atlas · No uploaded reports yet'
@@ -721,7 +723,7 @@ export function TimelineAnatomySync({
                       {med.name}
                       {(med.dosage || med.unit) && (
                         <span className="ml-1.5 font-mono text-[11px] font-semibold text-[#1525A8]">
-                          {[med.dosage, med.unit].filter(Boolean).join(' ')}
+                          {formatMedicationDose(med.dosage, med.unit)}
                         </span>
                       )}
                     </p>

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.access import require_patient_access
 from app.core.auth import AuthenticatedUser, get_supabase_admin
+from app.services.clinical_scope import filter_clinical_facts
 
 router = APIRouter(tags=["timeline"])
 
@@ -39,6 +40,15 @@ def get_patient_timeline(
         query = query.lte("event_date", date_to)
 
     rows = query.execute().data or []
+    docs = (
+        sb.table("medical_documents")
+        .select("id, processing_status")
+        .eq("patient_id", patient["id"])
+        .execute()
+        .data
+        or []
+    )
+    rows = filter_clinical_facts(rows, docs)
     dated = [r for r in rows if r.get("event_date") is not None]
     undated = [r for r in rows if r.get("event_date") is None]
     return {"dated": dated, "date_unknown": undated, "total": len(rows)}

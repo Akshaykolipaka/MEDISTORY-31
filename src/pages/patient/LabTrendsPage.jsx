@@ -6,10 +6,12 @@ import { PATIENT_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { LabTrendChart, buildLabTrendSeries } from '../../components/doctor/LabTrendChart'
+import { filterFactsFromProcessedDocuments } from '../../lib/clinicalScope'
 
 export function LabTrendsPage() {
   const navigate = useNavigate()
   const [facts, setFacts] = useState([])
+  const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -18,6 +20,7 @@ export function LabTrendsPage() {
     setError('')
     try {
       const res = await apiRequest('/me/record')
+      setDocuments(res.documents || [])
       if (Array.isArray(res.facts) && res.facts.length > 0) {
         setFacts(res.facts)
       } else if (res.patient?.id) {
@@ -45,7 +48,9 @@ export function LabTrendsPage() {
     loadRecord()
   }, [])
 
-  const labs = (facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')
+  const labs = filterFactsFromProcessedDocuments(facts, documents).filter(
+    (f) => f.category === 'lab' || f.category === 'observation' || f.category === 'vital'
+  )
   const series = buildLabTrendSeries(labs)
 
   return (

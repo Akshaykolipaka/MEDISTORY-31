@@ -9,6 +9,7 @@ from app.core.audit import write_audit_log
 from app.core.auth import AuthenticatedUser, get_current_user, get_supabase_admin
 from app.core.security import AppError
 from app.core.verification import ensure_doctor_verified
+from app.services.clinical_scope import filter_clinical_facts, report_counts
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -244,7 +245,7 @@ def get_patient_overview(
         .execute()
     )
 
-    fact_rows = facts.data or []
+    fact_rows = filter_clinical_facts(facts.data or [], docs.data or [])
     meds = [f for f in fact_rows if f["category"] == "medication"][:10]
     allergies = [f for f in fact_rows if f["category"] == "allergy"][:10]
     unverified_count = sum(1 for f in fact_rows if f["verification_status"] in ("unverified", "uncertain"))
@@ -262,6 +263,7 @@ def get_patient_overview(
         "patient": patient,
         "counts": {
             "documents": len(docs.data or []),
+            "processed_documents": report_counts(docs.data or [])["processed"],
             "facts": len(fact_rows),
             "unverified_facts": unverified_count,
             "open_discrepancies": len(open_discrepancies),

@@ -6,6 +6,7 @@ from app.core.auth import get_supabase_admin
 from app.prompts.loader import load_prompt
 from app.services.compare_service import compute_facts_hash
 from app.services.gemini_client import generate_structured_json
+from app.services.clinical_scope import filter_clinical_facts
 from app.services.summary_dossier_service import (
     cached_summary_if_fresh,
     latest_cached_summary,
@@ -66,6 +67,7 @@ def get_or_generate_patient_brief(
         .data
         or []
     )
+    facts = filter_clinical_facts(facts, docs)
     discrepancies = (
         sb.table("discrepancies")
         .select("*")

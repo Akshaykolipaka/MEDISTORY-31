@@ -144,6 +144,32 @@ def _fact_sort_key(fact: dict) -> tuple:
     return (fact.get("event_date") or "9999-99-99", fact.get("created_at") or "", fact.get("id") or "")
 
 
+def _scope_snapshot_to_processed_documents(snapshot: dict) -> dict:
+    documents = snapshot.get("documents") or []
+    done_ids = {
+        str(doc.get("id"))
+        for doc in documents
+        if doc and (not doc.get("processing_status") or str(doc.get("processing_status")).lower() == "done")
+    }
+    if documents:
+        snapshot["facts"] = [
+            fact
+            for fact in (snapshot.get("facts") or [])
+            if not fact.get("document_id") or str(fact.get("document_id")) in done_ids
+        ]
+        snapshot["documents"] = [
+            doc
+            for doc in documents
+            if doc and (not doc.get("processing_status") or str(doc.get("processing_status")).lower() == "done")
+        ]
+        snapshot["visits"] = [
+            visit
+            for visit in (snapshot.get("visits") or [])
+            if not visit.get("document_id") or str(visit.get("document_id")) in done_ids
+        ]
+    return snapshot
+
+
 def _snapshot_from_rpc(sb, patient_id: str) -> Optional[dict]:
     try:
         raw = sb.rpc("get_patient_snapshot", {"p_patient_id": patient_id}).execute()
@@ -196,7 +222,7 @@ def load_patient_clinical_snapshot(patient_id: str) -> dict:
             return pinned
     rpc_snapshot = _snapshot_from_rpc(sb, patient_id)
     if rpc_snapshot is not None:
-        return pin_snapshot(patient_id, rpc_snapshot)
+        return pin_snapshot(patient_id, _scope_snapshot_to_processed_documents(rpc_snapshot))
     facts = (
         sb.table("medical_facts")
         .select(
@@ -261,7 +287,7 @@ def load_patient_clinical_snapshot(patient_id: str) -> dict:
         "documents": documents,
         "data_version": patient.get("data_version") or 1,
     }
-    return pin_snapshot(patient_id, snapshot)
+    return pin_snapshot(patient_id, _scope_snapshot_to_processed_documents(snapshot))
 
 
 def latest_clinical_timestamp(snapshot: dict) -> str:

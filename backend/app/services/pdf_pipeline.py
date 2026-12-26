@@ -29,6 +29,7 @@ from app.services.normalizer import (
     normalize_date_and_precision,
     normalize_fact_name,
     normalize_quote_text,
+    normalize_medication_dose_fields,
     normalize_unit,
 )
 from app.services.prescription_parser import enrich_extracted_medications, extract_first_date
@@ -706,19 +707,28 @@ def process_document_sync(
                 display_name = apply_laterality_to_name(display_name, laterality)
             start_date, _ = normalize_date_and_precision(f.start_date, "day")
             end_date, _ = normalize_date_and_precision(f.end_date, "day")
+            dose_value, dose_unit, dose_aux = normalize_medication_dose_fields(f.dosage, f.unit, f.value)
+            if f.category == "medication":
+                f_dosage = dose_value
+                f_unit = dose_unit
+                f_value = dose_aux
+            else:
+                f_dosage = f.dosage.strip() if f.dosage else None
+                f_unit = normalize_unit(f.unit)
+                f_value = f.value.strip() if f.value else None
             fact_payload = {
                 "category": f.category,
                 "name": display_name,
                 "normalized_name": normalize_fact_name(f.category, f.name),
-                "value": f.value.strip() if f.value else None,
-                "dosage": f.dosage.strip() if f.dosage else None,
+                "value": f_value,
+                "dosage": f_dosage,
                 "source_text": f.source_text.strip(),
                 "affected_body_parts": f.affected_body_parts,
             }
             body_parts = resolve_fact_body_parts(fact_payload, page_text=page_text)
             if f.category in {"diagnosis", "condition"} and display_name not in document_diseases:
                 document_diseases.append(display_name)
-            numeric_value = parse_numeric_lab_value(f.value) if f.category in {"lab", "observation"} else None
+            numeric_value = parse_numeric_lab_value(f_value) if f.category in {"lab", "observation"} else None
             page_blob = pages_text.get(f.source_page) or ""
             nearby = f.source_text or ""
             if page_blob and f.source_text:
@@ -744,9 +754,9 @@ def process_document_sync(
                     "category": f.category,
                     "name": display_name,
                     "normalized_name": normalize_fact_name(f.category, f.name),
-                    "value": f.value.strip() if f.value else None,
-                    "unit": normalize_unit(f.unit),
-                    "dosage": f.dosage.strip() if f.dosage else None,
+                    "value": f_value,
+                    "unit": f_unit,
+                    "dosage": f_dosage,
                     "frequency": f.frequency.strip() if f.frequency else None,
                     "event_date": iso_date,
                     "date_precision": prec,
