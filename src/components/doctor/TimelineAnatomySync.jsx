@@ -1,13 +1,21 @@
 import { useMemo, useState } from 'react'
-import { Calendar, Clock, ExternalLink, FileText, Filter, RotateCcw, Sparkles, Upload } from 'lucide-react'
+import { Clock, ExternalLink, FileText, Filter, RotateCcw, Sparkles, Upload } from 'lucide-react'
 import { AnatomyExplorer } from './AnatomyExplorer'
 import {
   buildTimelinePeriods,
+  extractYear,
+  normalizeIsoDate,
   filterByPeriodAndRegion,
   formatShortDate,
   getRegionMeta,
 } from '../../lib/timelineAnatomy'
 import { evaluateAnatomyReadiness } from '../../lib/anatomyGating'
+import { ScrollingDateTimeline } from '../timeline/ScrollingDateTimeline'
+import {
+  describeScrollingSelection,
+  isScrollingSelectionActive,
+} from '../../lib/scrollingTimeline'
+import { matchFactsToRegionStrict } from '../../lib/anatomyModel3D'
 
 /**
  * Interactive Two-Way Timeline <-> 3D Body Time-Travel workspace.
@@ -25,7 +33,7 @@ export function TimelineAnatomySync({
   onRequestCamera = null,
   lockGenderToProfile = false,
 }) {
-  const [selectedPeriod, setSelectedPeriod] = useState('all')
+  const [dateSelection, setDateSelection] = useState({ year: 'all', month: 'all', day: 'all' })
   const [activeRegionFilter, setActiveRegionFilter] = useState(null)
 
   const overallReadiness = useMemo(
@@ -38,35 +46,57 @@ export function TimelineAnatomySync({
     [facts, documents]
   )
 
-  const selectedYearObj = useMemo(() => {
-    if (selectedPeriod.startsWith('year:')) {
-      const y = selectedPeriod.slice(5)
-      return years.find((item) => item.year === y) || null
+  // Every dated record (facts + documents) feeds the scrolling rails' activity dots.
+  const timelineDates = useMemo(() => {
+    const docDateById = new Map()
+    for (const doc of Array.isArray(documents) ? documents : []) {
+      if (doc?.id) docDateById.set(doc.id, normalizeIsoDate(doc.document_date || doc.created_at))
     }
-    if (selectedPeriod.startsWith('date:')) {
-      const y = selectedPeriod.slice(5, 9)
-      return years.find((item) => item.year === y) || null
+    const out = []
+    for (const f of Array.isArray(facts) ? facts : []) {
+      if (!f || f.verification_status === 'rejected') continue
+      const d = normalizeIsoDate(f.event_date) || docDateById.get(f.document_id) || extractYear(f.event_date)
+      if (d) out.push(d)
     }
-    return null
-  }, [selectedPeriod, years])
+    const docsWithFacts = new Set(
+      (Array.isArray(facts) ? facts : []).filter((f) => f && f.verification_status !== 'rejected').map((f) => f.document_id)
+    )
+    for (const doc of Array.isArray(documents) ? documents : []) {
+      if (docsWithFacts.has(doc?.id)) continue
+      const d = normalizeIsoDate(doc?.document_date || doc?.created_at)
+      if (d) out.push(d)
+    }
+    return out
+  }, [facts, documents])
+
+  // Reverse organ filter: dates of records tied to the organ clicked on the 3D body.
+  const focusDates = useMemo(() => {
+    if (!activeRegionFilter) return null
+    const meta = getRegionMeta(activeRegionFilter)
+    if (!meta) return null
+    const docDateById = new Map()
+    for (const doc of Array.isArray(documents) ? documents : []) {
+      if (doc?.id) docDateById.set(doc.id, normalizeIsoDate(doc.document_date || doc.created_at))
+    }
+    const pool = (Array.isArray(facts) ? facts : []).filter((f) => f && f.verification_status !== 'rejected')
+    return matchFactsToRegionStrict(pool, meta.keywords)
+      .map((f) => normalizeIsoDate(f.event_date) || docDateById.get(f.document_id) || extractYear(f.event_date))
+      .filter(Boolean)
+  }, [activeRegionFilter, facts, documents])
 
   const { periodFacts, filteredFacts, filteredDocuments, affectedRegions } = useMemo(
     () =>
       filterByPeriodAndRegion({
         facts,
         documents,
-        periodKey: selectedPeriod,
+        selection: dateSelection,
         regionId: activeRegionFilter,
       }),
-    [facts, documents, selectedPeriod, activeRegionFilter]
+    [facts, documents, dateSelection, activeRegionFilter]
   )
 
-  const periodLabel = useMemo(() => {
-    if (selectedPeriod === 'all') return 'All History'
-    if (selectedPeriod.startsWith('year:')) return selectedPeriod.slice(5)
-    if (selectedPeriod.startsWith('date:')) return formatShortDate(selectedPeriod.slice(5))
-    return 'All History'
-  }, [selectedPeriod])
+  const periodActive = isScrollingSelectionActive(dateSelection)
+  const periodLabel = useMemo(() => describeScrollingSelection(dateSelection), [dateSelection])
 
   const activeRegionMeta = activeRegionFilter ? getRegionMeta(activeRegionFilter) : null
 
@@ -75,11 +105,11 @@ export function TimelineAnatomySync({
   }
 
   const clearFilters = () => {
-    setSelectedPeriod('all')
+    setDateSelection({ year: 'all', month: 'all', day: 'all' })
     setActiveRegionFilter(null)
   }
 
-  const hasActiveFilter = selectedPeriod !== 'all' || Boolean(activeRegionFilter)
+  const hasActiveFilter = periodActive || Boolean(activeRegionFilter)
 
   return (
     <div className="space-y-5">
@@ -99,7 +129,7 @@ export function TimelineAnatomySync({
                 Timeline ↔ 3D Body Time-Travel
               </h3>
               <p className="text-[11px] text-muted-slate">
-                Select any year or visit date to see affected body parts &amp; reports — or click any organ on the 3D model.
+                Scroll to any year, month or exact date to see affected body parts &amp; reports — or click any organ on the 3D model.
               </p>
             </div>
           </div>
@@ -134,108 +164,14 @@ export function TimelineAnatomySync({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {/* Year Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setSelectedPeriod('all')}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all border ${
-                  selectedPeriod === 'all'
-                    ? 'bg-[#1525A8] text-[#F6F2DF] border-[#1525A8] shadow-sm'
-                    : 'bg-[#FFFDF5] text-[#11163A] border-[#DCD5B9] hover:border-[#1525A8]/50 hover:text-[#1525A8]'
-                }`}
-              >
-                All History
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
-                    selectedPeriod === 'all' ? 'bg-white/20 text-white' : 'bg-[#EFEAD5] text-[#535775]'
-                  }`}
-                >
-                  {documents.length}
-                </span>
-              </button>
-
-              {years.map((yr) => {
-                const isSelected =
-                  selectedPeriod === yr.key ||
-                  (selectedPeriod.startsWith('date:') && selectedPeriod.slice(5, 9) === yr.year)
-                const matchesRegion =
-                  !activeRegionFilter || yr.affectedRegions.includes(activeRegionFilter)
-                return (
-                  <button
-                    key={yr.key}
-                    type="button"
-                    onClick={() => setSelectedPeriod(yr.key)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all border ${
-                      isSelected
-                        ? 'bg-[#1525A8] text-[#F6F2DF] border-[#1525A8] shadow-sm'
-                        : matchesRegion
-                          ? 'bg-[#FFFDF5] text-[#11163A] border-[#DCD5B9] hover:border-[#1525A8]/50 hover:text-[#1525A8]'
-                          : 'bg-[#FAF6E6]/60 text-[#8A8EA6] border-[#E8E3CC] opacity-60 hover:opacity-100'
-                    }`}
-                  >
-                    <Calendar className="h-3 w-3" />
-                    {yr.label}
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-[#EFEAD5] text-[#535775]'
-                      }`}
-                    >
-                      {yr.factCount}
-                    </span>
-                    {yr.affectedRegions.length > 0 && (
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isSelected ? 'bg-[#F6F2DF]' : 'bg-[#B91C1C]'
-                        }`}
-                        title={`${yr.affectedRegions.length} body system(s) affected`}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Specific Visit Date Sub-Pills when a Year is selected */}
-            {selectedYearObj && selectedYearObj.dates.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pl-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#535775] shrink-0 mr-1">
-                  Visits in {selectedYearObj.year}:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPeriod(selectedYearObj.key)}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                    selectedPeriod === selectedYearObj.key
-                      ? 'bg-[#1525A8]/12 border-[#1525A8] text-[#1525A8]'
-                      : 'bg-[#FAF6E6] border-[#DCD5B9] text-[#535775] hover:text-[#1525A8]'
-                  }`}
-                >
-                  All {selectedYearObj.year}
-                </button>
-                {selectedYearObj.dates.map((dt) => {
-                  const activeDate = selectedPeriod === dt.key
-                  const matchesRegion =
-                    !activeRegionFilter || dt.affectedRegions.includes(activeRegionFilter)
-                  return (
-                    <button
-                      key={dt.key}
-                      type="button"
-                      onClick={() => setSelectedPeriod(dt.key)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                        activeDate
-                          ? 'bg-[#1525A8] border-[#1525A8] text-[#F6F2DF]'
-                          : matchesRegion
-                            ? 'bg-[#FFFDF5] border-[#DCD5B9] text-[#11163A] hover:border-[#1525A8]/50'
-                            : 'bg-[#FAF6E6]/60 border-[#E8E3CC] text-[#8A8EA6] opacity-60 hover:opacity-100'
-                      }`}
-                    >
-                      {dt.label} ({dt.factCount})
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+            {/* Scrolling Years -> Months -> Dates rails */}
+            <ScrollingDateTimeline
+              dates={timelineDates}
+              selection={dateSelection}
+              onChange={setDateSelection}
+              focusDates={focusDates}
+              recordNoun="record"
+            />
 
             {/* Active Filter Pill Bar */}
             {hasActiveFilter && (
@@ -272,7 +208,7 @@ export function TimelineAnatomySync({
         lockGenderToProfile={lockGenderToProfile}
         selectedRegionId={activeRegionFilter}
         onSelectRegionChange={handle3DRegionSelect}
-        periodLabel={selectedPeriod !== 'all' ? periodLabel : null}
+        periodLabel={periodActive ? periodLabel : null}
       />
 
       {/* What Happened in <Period> + Linked Prescriptions & Blood Reports */}

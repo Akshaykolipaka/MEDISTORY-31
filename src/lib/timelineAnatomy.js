@@ -1,5 +1,6 @@
 // Pure helpers for two-way Timeline <-> 3D Body Time-Travel sync.
 import { matchFactsToRegionStrict } from './anatomyModel3D.js'
+import { isScrollingSelectionActive, matchesScrollingSelection } from './scrollingTimeline.js'
 
 export const CLINICAL_BODY_REGIONS = [
   {
@@ -315,6 +316,7 @@ export function buildTimelinePeriods({ facts = [], documents = [] } = {}) {
 
 /**
  * Filters facts and documents by an optional periodKey ('all' | 'year:YYYY' | 'date:YYYY-MM-DD')
+ * or a scrolling timeline selection ({ year, month, day }),
  * and an optional body regionId ('heart' | 'neuro' | ... | null).
  */
 export function filterByPeriodAndRegion({
@@ -322,6 +324,7 @@ export function filterByPeriodAndRegion({
   documents = [],
   periodKey = 'all',
   regionId = null,
+  selection = null,
 } = {}) {
   const safeFacts = Array.isArray(facts)
     ? facts.filter((f) => f && f.verification_status !== 'rejected')
@@ -332,7 +335,12 @@ export function filterByPeriodAndRegion({
     if (doc?.id) docDateById.set(doc.id, normalizeIsoDate(doc.document_date || doc.created_at))
   }
 
+  const useSelection = selection && isScrollingSelectionActive(selection)
   const matchesPeriod = (isoDate) => {
+    if (selection) {
+      if (!useSelection) return true
+      return matchesScrollingSelection(isoDate, selection)
+    }
     if (!periodKey || periodKey === 'all') return true
     if (periodKey.startsWith('year:')) {
       const targetYear = periodKey.slice(5)

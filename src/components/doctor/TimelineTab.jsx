@@ -26,6 +26,12 @@ import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../ui/States'
 import { CheckmarkDraw } from '../ui/CheckmarkDraw'
+import { ScrollingDateTimeline } from '../timeline/ScrollingDateTimeline'
+import {
+  describeScrollingSelection,
+  isScrollingSelectionActive,
+  matchesScrollingSelection,
+} from '../../lib/scrollingTimeline'
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -274,12 +280,13 @@ function MilestoneCard({
 
 export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) {
   const [category, setCategory] = useState('all')
-  const [year, setYear] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [dateSelection, setDateSelection] = useState({ year: 'all', month: 'all', day: 'all' })
   const [includeRejected, setIncludeRejected] = useState(false)
   const [sortOrder, setSortOrder] = useState('asc')
   const [data, setData] = useState({ dated: [], date_unknown: [] })
+  // Full (date-unfiltered) set for the current category, so the scrolling
+  // Years/Months/Dates rails always keep every record's activity dot.
+  const [allData, setAllData] = useState({ dated: [], date_unknown: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
@@ -296,12 +303,9 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
     try {
       const params = new URLSearchParams()
       if (category !== 'all') params.set('category', category)
-      if (year) params.set('year', year)
-      if (dateFrom) params.set('date_from', dateFrom)
-      if (dateTo) params.set('date_to', dateTo)
       if (includeRejected) params.set('include_rejected', 'true')
       const res = await apiRequest(`/patients/${patientId}/timeline?${params.toString()}`)
-      setData(res)
+      setAllData({ dated: res?.dated || [], date_unknown: res?.date_unknown || [] })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -311,7 +315,25 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
 
   useEffect(() => {
     loadTimeline()
-  }, [patientId, category, year, dateFrom, dateTo, includeRejected])
+  }, [patientId, category, includeRejected])
+
+  // Apply the scrolling Year / Month / Date selection client-side.
+  useEffect(() => {
+    const activeSel = isScrollingSelectionActive(dateSelection)
+    const dated = (allData.dated || []).filter((item) =>
+      matchesScrollingSelection(item.event_date, dateSelection)
+    )
+    setData({
+      dated,
+      date_unknown: activeSel ? [] : allData.date_unknown || [],
+    })
+  }, [allData, dateSelection])
+
+  const timelineDates = useMemo(
+    () => (allData.dated || []).map((item) => item.event_date).filter(Boolean),
+    [allData.dated]
+  )
+  const dateSelectionActive = isScrollingSelectionActive(dateSelection)
 
   const milestones = useMemo(
     () => buildReportMilestones(data.dated || [], sortOrder),
@@ -321,7 +343,7 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
   useEffect(() => {
     setActiveIndex(0)
     setIsPlaying(false)
-  }, [milestones.length, sortOrder, category, year, dateFrom, dateTo])
+  }, [milestones.length, sortOrder, category, dateSelection])
 
   useEffect(() => {
     if (!isPlaying || milestones.length <= 1) return
@@ -419,46 +441,13 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
           ))}
         </div>
 
-        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-end min-w-0">
-          <div className="min-w-0">
-            <label htmlFor="tl-year" className="block text-xs font-medium text-muted-slate mb-1">
-              Year
-            </label>
-            <input
-              id="tl-year"
-              type="number"
-              min="1900"
-              max="2100"
-              placeholder="e.g. 2024"
-              value={year}
-              onChange={(e) => setYear(e.target.value)}
-              className="input-ios py-2 min-h-[42px] w-full"
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="tl-from" className="block text-xs font-medium text-muted-slate mb-1">
-              From date
-            </label>
-            <input
-              id="tl-from"
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="input-ios py-2 min-h-[42px] w-full"
-            />
-          </div>
-          <div className="min-w-0">
-            <label htmlFor="tl-to" className="block text-xs font-medium text-muted-slate mb-1">
-              To date
-            </label>
-            <input
-              id="tl-to"
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="input-ios py-2 min-h-[42px] w-full"
-            />
-          </div>
+        <ScrollingDateTimeline
+          dates={timelineDates}
+          selection={dateSelection}
+          onChange={setDateSelection}
+        />
+
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <label className="inline-flex items-center gap-2 text-xs font-medium text-ink pb-2 cursor-pointer min-h-[42px]">
             <input
               type="checkbox"
@@ -476,11 +465,19 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
       ) : error ? (
         <ErrorState message={error} onRetry={loadTimeline} />
       ) : data.dated.length === 0 && data.date_unknown.length === 0 ? (
-        <EmptyState
-          icon={Clock}
-          title="No timeline events yet"
-          description="Upload and process medical PDFs to populate the longitudinal timeline."
-        />
+        dateSelectionActive && ((allData.dated || []).length > 0 || (allData.date_unknown || []).length > 0) ? (
+          <EmptyState
+            icon={Calendar}
+            title={'No timeline events in ' + describeScrollingSelection(dateSelection)}
+            description="Scroll the Years, Months or Dates rail to another period, or press Reset to see all history."
+          />
+        ) : (
+          <EmptyState
+            icon={Clock}
+            title="No timeline events yet"
+            description="Upload and process medical PDFs to populate the longitudinal timeline."
+          />
+        )
       ) : (
         <div className="space-y-6">
           {/* Chronological Timeline Bar + Focused Milestone Card */}

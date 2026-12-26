@@ -120,6 +120,24 @@
     display: none;
   }
 
+
+  /* Sleek thin horizontal scrollbar for the scrolling Years/Months/Dates rails */
+  .scrolling-timeline-rail {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(21, 37, 168, 0.28) transparent;
+    overscroll-behavior-x: contain;
+  }
+  .scrolling-timeline-rail::-webkit-scrollbar {
+    height: 4px;
+  }
+  .scrolling-timeline-rail::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrolling-timeline-rail::-webkit-scrollbar-thumb {
+    background: rgba(21, 37, 168, 0.28);
+    border-radius: 999px;
+  }
+
   .break-anywhere {
     overflow-wrap: anywhere;
     word-break: break-word;
@@ -1619,4 +1637,11 @@ html[data-theme="night"] .ivg-droplet-body { fill: rgba(246, 242, 223, 0.08); }
   .ivg-card:hover,
   .ivg-card:focus-visible { transform: none; }
   .ivg-ecg-trace { stroke-dasharray: none; }
+}
+
+html[data-theme="night"] .scrolling-timeline-rail {
+  scrollbar-color: rgba(246, 242, 223, 0.28) transparent;
+}
+html[data-theme="night"] .scrolling-timeline-rail::-webkit-scrollbar-thumb {
+  background: rgba(246, 242, 223, 0.28);
 }

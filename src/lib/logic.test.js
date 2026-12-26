@@ -1,4 +1,10 @@
 import test from 'node:test'
+import {
+  buildScrollingTimelineModel,
+  computeDateRangeFromSelection,
+  describeScrollingSelection,
+  matchesScrollingSelection,
+} from './scrollingTimeline.js'
 import assert from 'node:assert/strict'
 import { detectAnatomyGender } from './anatomyGender.js'
 import {
@@ -968,4 +974,77 @@ test('evaluateAnatomyReadiness unlocks immediately for uploaded report with prob
   assert.equal(res.ready, true)
   assert.equal(res.pendingCount, 1)
   assert.equal(res.hasFacts, true)
+})
+
+test('buildScrollingTimelineModel builds a continuous 10-year window and expands for older records', () => {
+  const model = buildScrollingTimelineModel(['2025-06-15', '2024-02-29', { event_date: '2023-11-02' }, '2026-03', null, 'bad'], {
+    currentYear: 2026,
+  })
+  assert.deepEqual(model.years.map((y) => y.value), ['2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026'])
+  assert.equal(model.years.find((y) => y.value === '2025').count, 1)
+  assert.equal(model.years.find((y) => y.value === '2019').count, 0)
+  assert.equal(model.totalCount, 4)
+  assert.equal(model.months.length, 12)
+  assert.equal(model.months.find((m) => m.value === '06').count, 1)
+  assert.equal(model.months.find((m) => m.value === '03').count, 1)
+  // Month = All lists exact recorded dates with day + month labels.
+  assert.deepEqual(model.dates.map((d) => d.label), ['2 Nov 2023', '29 Feb 2024', '15 Jun 2025'])
+
+  const older = buildScrollingTimelineModel(['2011-05-04'], { currentYear: 2026 })
+  assert.equal(older.years[0].value, '2011')
+  assert.equal(older.years[older.years.length - 1].value, '2026')
+
+  const febLeap = buildScrollingTimelineModel(['2024-02-29', '2025-06-15'], { currentYear: 2026, selectedYear: '2024', selectedMonth: '02' })
+  assert.equal(febLeap.dates.length, 29)
+  assert.equal(febLeap.dates[28].count, 1)
+  assert.equal(febLeap.dates[0].label, 'Thu 1')
+  const febNonLeap = buildScrollingTimelineModel(['2024-02-29'], { currentYear: 2026, selectedYear: '2025', selectedMonth: '02' })
+  assert.equal(febNonLeap.dates.length, 28)
+  const june = buildScrollingTimelineModel(['2025-06-15', '2024-06-15'], { currentYear: 2026, selectedYear: '2025', selectedMonth: '06' })
+  assert.equal(june.dates.length, 30)
+  assert.equal(june.dates[14].count, 1)
+  const months2024 = buildScrollingTimelineModel(['2025-06-15', '2024-06-15'], { currentYear: 2026, selectedYear: '2024' })
+  assert.equal(months2024.months.find((m) => m.value === '06').count, 1)
+  assert.deepEqual(months2024.dates.map((d) => d.label), ['15 Jun'])
+})
+
+test('computeDateRangeFromSelection maps year / month / day selections to inclusive ranges', () => {
+  assert.deepEqual(computeDateRangeFromSelection({ year: 'all', month: 'all', day: 'all' }), { fromDate: '', toDate: '', label: 'All History' })
+  assert.deepEqual(computeDateRangeFromSelection({ year: '2025' }), { fromDate: '2025-01-01', toDate: '2025-12-31', label: '2025' })
+  assert.deepEqual(computeDateRangeFromSelection({ year: '2024', month: '02', day: 'all' }), { fromDate: '2024-02-01', toDate: '2024-02-29', label: 'Feb 2024' })
+  assert.deepEqual(computeDateRangeFromSelection({ year: '2025', month: '02' }), { fromDate: '2025-02-01', toDate: '2025-02-28', label: 'Feb 2025' })
+  assert.deepEqual(computeDateRangeFromSelection({ year: '2025', month: '06', day: '15' }), { fromDate: '2025-06-15', toDate: '2025-06-15', label: '15 Jun 2025' })
+  assert.equal(describeScrollingSelection({ year: '2025', month: '06', day: '15' }), 'June 15, 2025')
+})
+
+test('matchesScrollingSelection filters by year, month and exact day', () => {
+  const all = { year: 'all', month: 'all', day: 'all' }
+  assert.equal(matchesScrollingSelection('2025-06-15', all), true)
+  assert.equal(matchesScrollingSelection(null, all), true)
+  assert.equal(matchesScrollingSelection('2025-06-15', { year: '2025' }), true)
+  assert.equal(matchesScrollingSelection('2024-06-15', { year: '2025' }), false)
+  assert.equal(matchesScrollingSelection({ event_date: '2025-06-15' }, { year: '2025', month: '06' }), true)
+  assert.equal(matchesScrollingSelection('2025-07-15', { year: '2025', month: '06' }), false)
+  assert.equal(matchesScrollingSelection('2025-06-15', { year: '2025', month: '06', day: '15' }), true)
+  assert.equal(matchesScrollingSelection('2025-06-16', { year: '2025', month: '06', day: '15' }), false)
+  assert.equal(matchesScrollingSelection('2024-02-29', { year: '2024', month: '02', day: '29' }), true)
+  assert.equal(matchesScrollingSelection(null, { year: '2025' }), false)
+  // Coarser precision records stay visible inside their known span.
+  assert.equal(matchesScrollingSelection('2025', { year: '2025', month: '06' }), true)
+  assert.equal(matchesScrollingSelection('2025-06', { year: '2025', month: '06', day: '15' }), true)
+  assert.equal(matchesScrollingSelection('2025-05', { year: '2025', month: '06' }), false)
+})
+
+test('timelineAnatomy selection filter supports month-level scrolling selections', () => {
+  const facts = [
+    { id: 'a', event_date: '2025-06-15', name: 'Hypertension', category: 'diagnosis' },
+    { id: 'b', event_date: '2025-07-02', name: 'Asthma', category: 'diagnosis' },
+    { id: 'c', event_date: '2024-06-15', name: 'Knee pain', category: 'diagnosis' },
+  ]
+  const june2025 = filterByPeriodAndRegion({ facts, documents: [], selection: { year: '2025', month: '06', day: 'all' } })
+  assert.deepEqual(june2025.periodFacts.map((f) => f.id), ['a'])
+  const day = filterByPeriodAndRegion({ facts, documents: [], selection: { year: '2025', month: '06', day: '15' } })
+  assert.deepEqual(day.periodFacts.map((f) => f.id), ['a'])
+  const allSel = filterByPeriodAndRegion({ facts, documents: [], selection: { year: 'all', month: 'all', day: 'all' } })
+  assert.equal(allSel.periodFacts.length, 3)
 })
