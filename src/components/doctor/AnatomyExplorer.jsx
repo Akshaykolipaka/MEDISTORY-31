@@ -381,13 +381,13 @@ export function AnatomyExplorer({
           {!readiness.ready && (
             <div
               data-testid="anatomy-upload-prompt"
-              className="rounded-2xl border border-[#DCD5B9] bg-[#EFEAD5]/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+              className="rounded-2xl border border-[#DCD5B9] bg-[#EFEAD5]/70 p-4 flex flex-col gap-3.5"
             >
-              <div className="flex items-start gap-3 min-w-0">
+              <div className="flex items-start gap-3 min-w-0 w-full">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#D4CCB0] bg-[#FFFDF5] text-[#1525A8]">
                   <FileUp className="h-4 w-4" />
                 </div>
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="text-xs font-bold text-[#1525A8]">
                     {readiness.pendingCount > 0
                       ? `${readiness.pendingCount} report${readiness.pendingCount === 1 ? '' : 's'} processing`
@@ -402,7 +402,7 @@ export function AnatomyExplorer({
               </div>
 
               {(onRequestUpload || onRequestCamera) && (
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 sm:pl-12">
                   {onRequestUpload && (
                     <button
                       type="button"
