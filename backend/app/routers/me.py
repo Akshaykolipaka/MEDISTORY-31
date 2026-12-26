@@ -12,6 +12,11 @@ from app.core.audit import write_audit_log
 from app.core.auth import AuthenticatedUser, get_supabase_admin, require_role
 from app.core.rate_limit import enforce_ai_user_limit
 from app.core.security import AppError
+from app.core.verification import (
+    VERIFIED,
+    execute_with_verification_fallback,
+    normalize_verification_status,
+)
 from app.routers.chat import ChatQueryRequest, get_conversation_history
 from app.routers.documents import store_patient_pdf
 from app.routers.share import build_emergency_passport_data
@@ -370,13 +375,19 @@ def grant_doctor_by_email(
     patient = resolve_self_patient(user)
     sb = get_supabase_admin()
     doc_email = body.doctor_email.strip().lower()
-    doc_resp = (
-        sb.table("profiles")
-        .select("id, role, full_name, email, specialty, is_active")
-        .ilike("email", doc_email)
-        .eq("role", "doctor")
-        .limit(1)
-        .execute()
+    def _doctor_lookup(columns: str):
+        return (
+            sb.table("profiles")
+            .select(columns)
+            .ilike("email", doc_email)
+            .eq("role", "doctor")
+            .limit(1)
+            .execute()
+        )
+
+    doc_resp = execute_with_verification_fallback(
+        lambda: _doctor_lookup("id, role, full_name, email, specialty, is_active, verification_status"),
+        lambda: _doctor_lookup("id, role, full_name, email, specialty, is_active"),
     )
     if not doc_resp.data:
         raise AppError(404, "DOCTOR_NOT_FOUND", "No registered doctor account found with that email")
@@ -384,6 +395,12 @@ def grant_doctor_by_email(
     doc_profile = doc_resp.data[0]
     if not doc_profile.get("is_active", True):
         raise AppError(400, "DOCTOR_INACTIVE", "That doctor account is currently inactive")
+    if normalize_verification_status(doc_profile.get("verification_status"), "doctor") != VERIFIED:
+        raise AppError(
+            403,
+            "DOCTOR_PENDING_VERIFICATION",
+            "That doctor account is pending admin verification",
+        )
 
     now_iso = datetime.now(timezone.utc).isoformat()
     payload = {

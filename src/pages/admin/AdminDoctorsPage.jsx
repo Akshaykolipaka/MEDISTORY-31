@@ -1,10 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Copy, Check, Plus, Stethoscope } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { ADMIN_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
+
+const STATUS_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'verified', label: 'Verified' },
+  { id: 'rejected', label: 'Rejected' },
+]
+
+function verificationBadgeClass(status) {
+  if (status === 'pending') return 'bg-soft-yellow/70 text-primary-navy'
+  if (status === 'rejected') return 'bg-alert-red/12 text-alert-red'
+  return 'bg-sage/25 text-success-green'
+}
+
+function verificationLabel(status) {
+  if (status === 'pending') return 'Pending'
+  if (status === 'rejected') return 'Rejected'
+  return 'Verified'
+}
 
 export function AdminDoctorsPage() {
   const [doctors, setDoctors] = useState([])
@@ -16,6 +35,8 @@ export function AdminDoctorsPage() {
   const [submitting, setSubmitting] = useState(false)
   const [inviteLink, setInviteLink] = useState('')
   const [copied, setCopied] = useState(false)
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [actingId, setActingId] = useState('')
   const toast = useToast()
 
   const loadDoctors = async () => {
@@ -34,6 +55,11 @@ export function AdminDoctorsPage() {
   useEffect(() => {
     loadDoctors()
   }, [])
+
+  const visibleDoctors = useMemo(() => {
+    if (statusFilter === 'all') return doctors
+    return doctors.filter((doc) => (doc.verification_status || 'verified') === statusFilter)
+  }, [doctors, statusFilter])
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -70,10 +96,26 @@ export function AdminDoctorsPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const updateVerification = async (doctorId, action) => {
+    setActingId(doctorId)
+    try {
+      await apiRequest(`/admin/doctors/${doctorId}/verification`, {
+        method: 'PATCH',
+        body: { action },
+      })
+      toast.success(action === 'approve' ? 'Doctor approved.' : 'Doctor rejected.')
+      await loadDoctors()
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setActingId('')
+    }
+  }
+
   return (
     <AppShell
       title="Doctors"
-      subtitle="Invite and manage clinician accounts (invitation-only)"
+      subtitle="Invite clinicians, review self-registered accounts, and manage verification"
       navItems={ADMIN_NAV}
     >
       <div className="grid gap-6 lg:grid-cols-12">
@@ -139,33 +181,82 @@ export function AdminDoctorsPage() {
           )}
         </section>
 
-        <section className="lg:col-span-8">
+        <section className="lg:col-span-8 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {STATUS_FILTERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setStatusFilter(item.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
+                  statusFilter === item.id
+                    ? 'bg-[#1525A8] text-[#F6F2DF]'
+                    : 'bg-white/90 text-primary-navy border border-[#DCD5B9]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
           {loading ? (
             <LoadingSkeleton rows={4} />
           ) : error ? (
             <ErrorState message={error} onRetry={loadDoctors} />
-          ) : doctors.length === 0 ? (
+          ) : visibleDoctors.length === 0 ? (
             <EmptyState
               icon={Stethoscope}
-              title="No doctors invited yet"
-              description="Use the form on the left to invite your first clinician."
+              title={doctors.length === 0 ? 'No doctors invited yet' : 'No doctors match this filter'}
+              description={
+                doctors.length === 0
+                  ? 'Use the form on the left to invite your first clinician.'
+                  : 'Try another verification filter to see the rest of the roster.'
+              }
             />
           ) : (
             <div className="daylight-card overflow-hidden">
               <div className="divide-y divide-warm-border">
-                {doctors.map((doc) => (
-                  <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
-                    <div>
-                      <p className="font-semibold text-primary-navy">{doc.full_name}</p>
-                      <p className="text-xs text-muted-slate">
-                        {doc.email} · {doc.specialty || 'General'}
-                      </p>
+                {visibleDoctors.map((doc) => {
+                  const status = doc.verification_status || 'verified'
+                  return (
+                    <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
+                      <div>
+                        <p className="font-semibold text-primary-navy">{doc.full_name}</p>
+                        <p className="text-xs text-muted-slate">
+                          {doc.email} · {doc.specialty || 'General'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${verificationBadgeClass(status)}`}>
+                          {verificationLabel(status)}
+                        </span>
+                        <span className="inline-flex rounded-full bg-sage/25 px-3 py-1 text-xs font-semibold text-success-green">
+                          {doc.is_active ? 'Active' : 'Disabled'}
+                        </span>
+                        {status !== 'verified' && (
+                          <button
+                            type="button"
+                            disabled={actingId === doc.id}
+                            onClick={() => updateVerification(doc.id, 'approve')}
+                            className="btn-ios-primary px-3 py-1.5 min-h-[34px] text-xs"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={actingId === doc.id}
+                            onClick={() => updateVerification(doc.id, 'reject')}
+                            className="btn-ios-secondary px-3 py-1.5 min-h-[34px] text-xs"
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="inline-flex rounded-full bg-sage/25 px-3 py-1 text-xs font-semibold text-success-green">
-                      {doc.is_active ? 'Active' : 'Disabled'}
-                    </span>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}

@@ -59,8 +59,19 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     email text NOT NULL DEFAULT '',
     specialty text,
     is_active boolean NOT NULL DEFAULT true,
+    verification_status text NOT NULL DEFAULT 'verified'
+        CHECK (verification_status IN ('pending', 'verified', 'rejected')),
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS verification_status text NOT NULL DEFAULT 'verified';
+
+DO $$ BEGIN
+    ALTER TABLE public.profiles
+        ADD CONSTRAINT profiles_verification_status_check
+        CHECK (verification_status IN ('pending', 'verified', 'rejected'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 CREATE TABLE IF NOT EXISTS public.patients (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -313,6 +324,11 @@ CREATE INDEX IF NOT EXISTS idx_chat_conv_patient_id ON public.chat_conversations
 CREATE INDEX IF NOT EXISTS idx_chat_msg_patient_id ON public.chat_messages(patient_id);
 CREATE INDEX IF NOT EXISTS idx_audit_patient_id ON public.audit_logs(patient_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON public.audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_action ON public.audit_logs(action);
+CREATE INDEX IF NOT EXISTS idx_audit_actor_id ON public.audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_doctor_verification
+    ON public.profiles (verification_status)
+    WHERE role = 'doctor';
 CREATE INDEX IF NOT EXISTS idx_sharing_patient_id ON public.patient_sharing_sessions(patient_id);
 
 -- 5. Signup Trigger (defaults to 'patient'; backend Admin updates role exclusively)

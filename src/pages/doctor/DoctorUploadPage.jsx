@@ -24,6 +24,8 @@ import { DoctorClinicalSuite } from '../../components/doctor/DoctorClinicalSuite
 import { CheckmarkDraw } from '../../components/ui/CheckmarkDraw'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
+import { useAuth } from '../../context/AuthContext'
+import { doctorVerificationNotice } from '../../lib/doctorVerification'
 
 const PAGE_META = {
   upload: {
@@ -71,12 +73,20 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
 
   const fileInputRef = useRef(null)
   const toast = useToast()
+  const { profile } = useAuth()
+  const verificationNotice = doctorVerificationNotice(profile)
 
   useEffect(() => {
     setActiveTab(initialTab)
   }, [initialTab, pageKey])
 
   const loadPatients = async (preferredId = null) => {
+    if (verificationNotice) {
+      setPatients([])
+      setLoadingPatients(false)
+      setError('')
+      return
+    }
     setLoadingPatients(true)
     setError('')
     try {
@@ -118,7 +128,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
 
   useEffect(() => {
     loadPatients()
-  }, [])
+  }, [profile?.verification_status, profile?.role])
 
   useEffect(() => {
     if (selectedPatientId) {
@@ -229,6 +239,18 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
 
   const selectedPatient = patients.find((p) => p.id === selectedPatientId)
   const meta = PAGE_META[pageKey] || PAGE_META.upload
+
+  if (verificationNotice) {
+    return (
+      <AppShell title={meta.title} subtitle={meta.subtitle} navItems={DOCTOR_NAV}>
+        <EmptyState
+          icon={FileText}
+          title={verificationNotice.title}
+          description={verificationNotice.message}
+        />
+      </AppShell>
+    )
+  }
 
   return (
     <AppShell title={meta.title} subtitle={meta.subtitle} navItems={DOCTOR_NAV}>

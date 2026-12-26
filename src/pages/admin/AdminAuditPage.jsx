@@ -1,22 +1,50 @@
 import { useEffect, useState } from 'react'
-import { ClipboardList, Search } from 'lucide-react'
+import { ClipboardList, Download, Search } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { ADMIN_NAV } from '../../lib/nav'
-import { apiRequest } from '../../lib/api'
+import { apiDownload, apiRequest } from '../../lib/api'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
+import { useToast } from '../../context/ToastContext'
+
+const ACTION_TYPES = [
+  { id: '', label: 'All actions' },
+  { id: 'admin.', label: 'Admin' },
+  { id: 'auth.', label: 'Auth' },
+  { id: 'patient.', label: 'Patient' },
+  { id: 'record.', label: 'Record' },
+  { id: 'document', label: 'Document' },
+  { id: 'access', label: 'Access' },
+]
+
+function buildAuditQuery({ search, action, dateFrom, dateTo, format }) {
+  const params = new URLSearchParams()
+  if (search.trim()) params.set('q', search.trim())
+  if (action) params.set('action', action)
+  if (dateFrom) params.set('from', dateFrom)
+  if (dateTo) params.set('to', dateTo)
+  if (format) params.set('format', format)
+  const qs = params.toString()
+  return qs ? `?${qs}` : ''
+}
 
 export function AdminAuditPage() {
   const [logs, setLogs] = useState([])
+  const [search, setSearch] = useState('')
   const [actionFilter, setActionFilter] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [loading, setLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
+  const toast = useToast()
 
-  const loadLogs = async (filter = actionFilter) => {
+  const currentFilters = { search, action: actionFilter, dateFrom, dateTo }
+
+  const loadLogs = async (filters = currentFilters) => {
     setLoading(true)
     setError('')
     try {
-      const qs = filter ? `?action=${encodeURIComponent(filter)}` : ''
-      const data = await apiRequest(`/admin/audit${qs}`)
+      const data = await apiRequest(`/admin/audit${buildAuditQuery(filters)}`)
       setLogs(data.items || [])
     } catch (err) {
       setError(err.message)
@@ -26,8 +54,23 @@ export function AdminAuditPage() {
   }
 
   useEffect(() => {
-    loadLogs('')
+    loadLogs({ search: '', action: '', dateFrom: '', dateTo: '' })
   }, [])
+
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      await apiDownload(
+        `/admin/audit${buildAuditQuery({ ...currentFilters, format: 'csv' })}`,
+        `medistory-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+      )
+      toast.success('Audit CSV downloaded.')
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <AppShell
@@ -39,30 +82,79 @@ export function AdminAuditPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            loadLogs(actionFilter)
+            loadLogs(currentFilters)
           }}
-          className="flex flex-wrap items-center gap-3"
+          className="daylight-card p-4 space-y-3"
         >
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
-            <Search className="h-4 w-4 text-muted-slate absolute left-4 top-3.5" />
-            <input
-              type="search"
-              aria-label="Filter audit logs by action"
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="h-4 w-4 text-muted-slate absolute left-4 top-3.5" />
+              <input
+                type="search"
+                aria-label="Search audit logs"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search actor, target, or details..."
+                className="w-full rounded-full bg-white/90 pl-10 pr-4 py-2.5 text-sm shadow-card"
+              />
+            </div>
+            <select
+              aria-label="Filter by action type"
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
-              placeholder="Filter by action (e.g. document, access)..."
-              className="w-full rounded-full bg-white/90 pl-10 pr-4 py-2.5 text-sm shadow-card"
-            />
+              className="input-ios min-w-[160px]"
+            >
+              {ACTION_TYPES.map((item) => (
+                <option key={item.id || 'all'} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
           </div>
-          <button type="submit" className="btn-ios-primary px-6">
-            Filter
-          </button>
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label htmlFor="audit-from" className="block text-xs font-medium text-ink mb-1">
+                From
+              </label>
+              <input
+                id="audit-from"
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="input-ios"
+              />
+            </div>
+            <div>
+              <label htmlFor="audit-to" className="block text-xs font-medium text-ink mb-1">
+                To
+              </label>
+              <input
+                id="audit-to"
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="input-ios"
+              />
+            </div>
+            <button type="submit" className="btn-ios-primary px-6">
+              Filter
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={exporting}
+              className="btn-ios-secondary px-5"
+            >
+              <Download className="h-4 w-4" />
+              {exporting ? 'Exporting...' : 'Export CSV'}
+            </button>
+          </div>
         </form>
 
         {loading ? (
           <LoadingSkeleton rows={5} />
         ) : error ? (
-          <ErrorState message={error} onRetry={() => loadLogs(actionFilter)} />
+          <ErrorState message={error} onRetry={() => loadLogs(currentFilters)} />
         ) : logs.length === 0 ? (
           <EmptyState
             icon={ClipboardList}

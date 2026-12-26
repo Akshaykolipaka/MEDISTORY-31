@@ -38,5 +38,6 @@ export function profileFromOnboard(payload) {
     full_name: payload.full_name || '',
     specialty: payload.specialty ?? null,
     is_active: payload.is_active !== false,
+    verification_status: payload.verification_status || 'verified',
   }
 }

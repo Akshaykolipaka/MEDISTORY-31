@@ -15,6 +15,12 @@ from app.core.auth import (
 )
 from app.core.config import Settings, get_settings
 from app.core.security import AppError
+from app.core.verification import (
+    PENDING,
+    VERIFIED,
+    is_missing_verification_column,
+    normalize_verification_status,
+)
 
 router = APIRouter(tags=["auth"])
 
@@ -35,6 +41,7 @@ def read_current_user(user: AuthenticatedUser = Depends(get_current_user)):
         "full_name": user.full_name,
         "specialty": user.specialty,
         "is_active": user.is_active,
+        "verification_status": user.verification_status,
     }
 
 
@@ -84,18 +91,23 @@ def onboard_authenticated_user(
                 sb.table("patients").select("id").eq("profile_id", user_id).limit(1).execute().data
             )
             if existing_role == "patient" and body.role == "doctor" and not has_patient_chart:
-                upd = (
-                    sb.table("profiles")
-                    .update(
-                        {
-                            "role": "doctor",
-                            "full_name": (body.full_name or existing.get("full_name") or email.split("@")[0]).strip(),
-                            "specialty": (body.specialty or existing.get("specialty") or "General Medicine").strip(),
-                        }
-                    )
-                    .eq("id", user_id)
-                    .execute()
-                )
+                doctor_update = {
+                    "role": "doctor",
+                    "full_name": (body.full_name or existing.get("full_name") or email.split("@")[0]).strip(),
+                    "specialty": (body.specialty or existing.get("specialty") or "General Medicine").strip(),
+                    "verification_status": PENDING,
+                }
+
+                def _upgrade(payload: dict):
+                    return sb.table("profiles").update(payload).eq("id", user_id).execute()
+
+                try:
+                    upd = _upgrade(doctor_update)
+                except Exception as exc:
+                    if not is_missing_verification_column(exc):
+                        raise
+                    doctor_update.pop("verification_status", None)
+                    upd = _upgrade(doctor_update)
                 existing = upd.data[0]
             else:
                 raise AppError(
@@ -114,20 +126,26 @@ def onboard_authenticated_user(
         profile_row = existing
     else:
         display_name = (body.full_name or email.split("@")[0] or "Medistory User").strip()
-        inserted = (
-            sb.table("profiles")
-            .upsert(
-                {
-                    "id": user_id,
-                    "role": body.role,
-                    "full_name": display_name,
-                    "email": email,
-                    "specialty": body.specialty.strip() if (body.role == "doctor" and body.specialty) else None,
-                    "is_active": True,
-                }
-            )
-            .execute()
-        )
+        insert_payload = {
+            "id": user_id,
+            "role": body.role,
+            "full_name": display_name,
+            "email": email,
+            "specialty": body.specialty.strip() if (body.role == "doctor" and body.specialty) else None,
+            "is_active": True,
+            "verification_status": PENDING if body.role == "doctor" else VERIFIED,
+        }
+
+        def _insert(payload: dict):
+            return sb.table("profiles").upsert(payload).execute()
+
+        try:
+            inserted = _insert(insert_payload)
+        except Exception as exc:
+            if not is_missing_verification_column(exc):
+                raise
+            insert_payload.pop("verification_status", None)
+            inserted = _insert(insert_payload)
         profile_row = inserted.data[0]
 
     if profile_row["role"] == "patient":
@@ -158,4 +176,7 @@ def onboard_authenticated_user(
         "full_name": profile_row.get("full_name") or "",
         "specialty": profile_row.get("specialty"),
         "is_active": bool(profile_row.get("is_active", True)),
+        "verification_status": normalize_verification_status(
+            profile_row.get("verification_status"), profile_row.get("role")
+        ),
     }

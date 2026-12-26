@@ -7,6 +7,8 @@ import { apiRequest } from '../../lib/api'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { QRScannerModal } from '../../components/doctor/QRScannerModal'
+import { useAuth } from '../../context/AuthContext'
+import { doctorVerificationNotice } from '../../lib/doctorVerification'
 
 export function PatientDirectoryPage() {
   const [patients, setPatients] = useState([])
@@ -14,8 +16,16 @@ export function PatientDirectoryPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [scannerOpen, setScannerOpen] = useState(false)
+  const { profile } = useAuth()
+  const verificationNotice = doctorVerificationNotice(profile)
 
   const loadPatients = async () => {
+    if (verificationNotice) {
+      setPatients([])
+      setLoading(false)
+      setError('')
+      return
+    }
     setLoading(true)
     setError('')
     try {
@@ -30,7 +40,7 @@ export function PatientDirectoryPage() {
 
   useEffect(() => {
     loadPatients()
-  }, [])
+  }, [profile?.verification_status, profile?.role])
 
   const filtered = patients.filter((p) => {
     const q = query.trim().toLowerCase()
@@ -69,7 +79,13 @@ export function PatientDirectoryPage() {
           </button>
         </div>
 
-        {loading ? (
+        {verificationNotice ? (
+          <EmptyState
+            icon={Users}
+            title={verificationNotice.title}
+            description={verificationNotice.message}
+          />
+        ) : loading ? (
           <LoadingSkeleton rows={4} />
         ) : error ? (
           <ErrorState message={error} onRetry={loadPatients} />

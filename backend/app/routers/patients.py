@@ -8,6 +8,7 @@ from app.core.access import require_patient_access
 from app.core.audit import write_audit_log
 from app.core.auth import AuthenticatedUser, get_current_user, get_supabase_admin
 from app.core.security import AppError
+from app.core.verification import ensure_doctor_verified
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -29,6 +30,7 @@ def create_walkin_patient(
     """Allow an authenticated doctor to create a synthetic walk-in patient record and link active access for uploading PDFs."""
     if user.role != "doctor":
         raise AppError(403, "FORBIDDEN", "Only clinicians can register walk-in patient charts for upload")
+    ensure_doctor_verified(user)
 
     sb = get_supabase_admin()
     code = (body.patient_code or "").strip().upper() or f"SYN-DOC-{uuid4().hex[:6].upper()}"
@@ -95,6 +97,7 @@ def list_accessible_patients(user: AuthenticatedUser = Depends(get_current_user)
         return {"items": resp.data or []}
 
     if user.role == "doctor":
+        ensure_doctor_verified(user)
         access_resp = (
             sb.table("doctor_patient_access")
             .select("id, patient_id, status, expires_at, revoked_at, consent_given_at")

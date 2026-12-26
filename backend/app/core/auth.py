@@ -22,6 +22,7 @@ class AuthenticatedUser:
     full_name: str
     specialty: Optional[str]
     is_active: bool
+    verification_status: str = "verified"
 
 
 @lru_cache(maxsize=1)
@@ -163,27 +164,48 @@ def get_current_user(
     claims = verify_auth_token(credentials.credentials, settings)
     sb = get_supabase_admin()
 
+    from app.core.verification import (
+        PROFILE_COLUMNS,
+        PROFILE_COLUMNS_LEGACY,
+        execute_with_verification_fallback,
+        normalize_verification_status,
+    )
+
     if claims.get("provider") == "firebase":
         email = (claims.get("email") or "").strip().lower()
         if not email:
             raise AppError(401, "UNAUTHORIZED", "Firebase token missing verified email")
-        resp = (
-            sb.table("profiles")
-            .select("id, role, full_name, email, specialty, is_active")
-            .ilike("email", email)
-            .limit(1)
-            .execute()
+
+        def _firebase_select(columns: str):
+            return (
+                sb.table("profiles")
+                .select(columns)
+                .ilike("email", email)
+                .limit(1)
+                .execute()
+            )
+
+        resp = execute_with_verification_fallback(
+            lambda: _firebase_select(PROFILE_COLUMNS),
+            lambda: _firebase_select(PROFILE_COLUMNS_LEGACY),
         )
     else:
         user_id = claims.get("sub")
         if not user_id:
             raise AppError(401, "UNAUTHORIZED", "Invalid authentication subject")
-        resp = (
-            sb.table("profiles")
-            .select("id, role, full_name, email, specialty, is_active")
-            .eq("id", user_id)
-            .limit(1)
-            .execute()
+
+        def _supabase_select(columns: str):
+            return (
+                sb.table("profiles")
+                .select(columns)
+                .eq("id", user_id)
+                .limit(1)
+                .execute()
+            )
+
+        resp = execute_with_verification_fallback(
+            lambda: _supabase_select(PROFILE_COLUMNS),
+            lambda: _supabase_select(PROFILE_COLUMNS_LEGACY),
         )
 
     rows = resp.data or []
@@ -201,6 +223,9 @@ def get_current_user(
         full_name=profile.get("full_name") or "",
         specialty=profile.get("specialty"),
         is_active=bool(profile.get("is_active")),
+        verification_status=normalize_verification_status(
+            profile.get("verification_status"), profile.get("role")
+        ),
     )
 
 
