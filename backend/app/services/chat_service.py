@@ -116,6 +116,37 @@ def resolve_citations_server_side(patient_id: str, raw_fact_ids: list[str]) -> l
     return citations
 
 
+def unique_document_citations(citations: list[dict]) -> list[dict]:
+    """Keep one citation per source document after fact IDs have already been verified.
+
+    Multiple medications or facts from the same uploaded file should produce a single
+    document link. Verification is unchanged: this only collapses already-resolved rows.
+    """
+    unique: list[dict] = []
+    seen: set[str] = set()
+    for cit in citations or []:
+        if not isinstance(cit, dict):
+            continue
+        document_id = str(cit.get("document_id") or "").strip().lower()
+        if document_id:
+            key = f"doc:{document_id}"
+        else:
+            label = str(cit.get("citation_label") or "").strip().lower()
+            filename = str(cit.get("document_filename") or "").strip().lower()
+            page = cit.get("source_page")
+            if label:
+                key = f"label:{label}"
+            elif filename:
+                key = f"file:{filename}|p:{page}"
+            else:
+                key = f"fact:{cit.get('fact_id') or id(cit)}"
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(cit)
+    return unique
+
+
 def _select_relevant_pages(
     question: str,
     docs_by_id: dict[str, dict],
@@ -327,7 +358,11 @@ def ask_patient_chat(
                     cached_answer = dict(ans_content)
                     cached_ids = list(prev_ans[0].get("cited_fact_ids") or [])
                     if cached_ids:
-                        cached_answer["citations"] = resolve_citations_server_side(patient_id, cached_ids)
+                        cached_answer["citations"] = unique_document_citations(
+                            resolve_citations_server_side(patient_id, cached_ids)
+                        )
+                    elif cached_answer.get("citations"):
+                        cached_answer["citations"] = unique_document_citations(cached_answer.get("citations") or [])
                     break
 
     compact = compact_structured_facts(selected_facts)
@@ -410,9 +445,17 @@ def ask_patient_chat(
         )
         fact_citations = resolve_citations_server_side(patient_id, parsed.cited_fact_ids)
         page_citations = _resolve_page_citations(patient_id, parsed.cited_pages, docs_by_id)
-        citations = fact_citations + [
-            pc for pc in page_citations if not any(fc["document_id"] == pc["document_id"] and fc["source_page"] == pc["source_page"] for fc in fact_citations)
-        ]
+        citations = unique_document_citations(
+            fact_citations
+            + [
+                pc
+                for pc in page_citations
+                if not any(
+                    fc["document_id"] == pc["document_id"] and fc["source_page"] == pc["source_page"]
+                    for fc in fact_citations
+                )
+            ]
+        )
         valid_ids = [c["fact_id"] for c in fact_citations]
 
         direct_answer = parsed.direct_answer
