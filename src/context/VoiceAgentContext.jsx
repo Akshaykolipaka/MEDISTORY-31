@@ -8,7 +8,6 @@ import { apiAudioRequest, apiRequest, apiStreamRequest } from '../lib/api'
 import { localSearchSnapshot } from '../lib/localVoiceSearch'
 import { useVoicePipeline } from '@voice-pipeline/useVoicePipeline.js'
 import {
-  formatCitedPipelineReply,
   getStandaloneMicUrl,
   isStoredPatientId,
   NO_PATIENT_OPEN_MESSAGE,
@@ -18,6 +17,11 @@ import {
   resolveMicBlockedMessage,
   resolveVoicePatientId,
 } from '../lib/voiceCommands'
+import {
+  briefVoiceReply,
+  findCatalogElement,
+  resolveUiVoiceRequest,
+} from '../lib/uiVoiceCatalog'
 
 const VoiceAgentContext = createContext(null)
 
@@ -184,34 +188,6 @@ export function VoiceAgentProvider({ children }) {
     setTtsState('idle')
   }, [])
 
-  const speakText = useCallback(
-    (text) => {
-      const synth = getSpeechSynthesis()
-      if (!synth || !text) return
-      try {
-        pipelineRef.current.bargeIn()
-        synth.cancel()
-        const utterance = new window.SpeechSynthesisUtterance(text)
-        utterance.lang = language
-        const chosen = pickPreferredFemaleVoice(voices.length ? voices : synth.getVoices(), language)
-        if (chosen) utterance.voice = chosen
-        utterance.rate = 0.98
-        utterance.pitch = 1.03
-        utterance.onstart = () => setTtsState('speaking')
-        utterance.onpause = () => setTtsState('paused')
-        utterance.onresume = () => setTtsState('speaking')
-        utterance.onend = () => setTtsState('idle')
-        utterance.onerror = () => setTtsState('idle')
-        usedPipelinePlaybackRef.current = false
-        setTtsState('speaking')
-        synth.speak(utterance)
-      } catch {
-        setTtsState('idle')
-      }
-    },
-    [language, voices]
-  )
-
   const speakPipelineText = useCallback(async (text) => {
     const spoken = String(text || '').trim()
     if (!spoken) return
@@ -223,6 +199,17 @@ export function VoiceAgentProvider({ children }) {
       if (pipelineRef.current.playback !== 'paused') setTtsState('idle')
     }
   }, [])
+
+  const speakText = useCallback(
+    (text) => {
+      // Every spoken reply goes through backend TTS (/api/voice/tts, ElevenLabs configured voice)
+      // first. The pipeline falls back to the browser voice only when backend audio is
+      // unavailable (for example when signed out or offline).
+      if (!text) return
+      void speakPipelineText(text)
+    },
+    [speakPipelineText]
+  )
 
   const stopListening = useCallback(() => {
     listenAttemptRef.current += 1
@@ -287,6 +274,7 @@ export function VoiceAgentProvider({ children }) {
 
   const finishClinicalReply = useCallback(
     async (spoken, nextMatches = []) => {
+      spoken = briefVoiceReply(spoken)
       setMatches(nextMatches)
       setReplyText(spoken)
       setStatus('result')
@@ -316,11 +304,7 @@ export function VoiceAgentProvider({ children }) {
           ...(localPayload?.matching_tablets || []).map((item) => item.fact_id),
         ]
         focus.focusFacts(factIds, localPayload?.matched_condition?.organ || null)
-        const spoken = formatCitedPipelineReply(
-          localPayload.answer_text,
-          [],
-          localPayload.matching_records || []
-        )
+        const spoken = briefVoiceReply(localPayload.answer_text, clinicalQuery)
         await finishClinicalReply(spoken, pipelineMatchesFromSearch(localPayload))
         return
       }
@@ -351,10 +335,9 @@ export function VoiceAgentProvider({ children }) {
           },
         })
 
-        const spoken = formatCitedPipelineReply(
+        const spoken = briefVoiceReply(
           donePayload?.answer_text || searchPayload?.answer_text || pipelineRef.current.answer,
-          donePayload?.citations || [],
-          searchPayload?.matching_records || []
+          clinicalQuery
         )
         setReplyText(spoken)
         setStatus('result')
@@ -482,6 +465,42 @@ export function VoiceAgentProvider({ children }) {
                 highlightElementBriefly(target)
               }
             }, 650)
+          }
+          return
+        }
+
+        // UI lookup: search the whole app catalog plus live controls on this page.
+        const uiMatch = resolveUiVoiceRequest(text, {
+          role: profile?.role || null,
+          pathname: location.pathname,
+        })
+        if (uiMatch) {
+          setReplyText(uiMatch.answer)
+          setStatus('result')
+          speakText(uiMatch.answer)
+          const reveal = (attempt = 0) => {
+            const target =
+              uiMatch.kind === 'dom' && uiMatch.element?.isConnected
+                ? uiMatch.element
+                : uiMatch.entry
+                  ? findCatalogElement(uiMatch.entry)
+                  : null
+            if (target) {
+              target.scrollIntoView({
+                behavior: prefersReducedMotionNow() ? 'auto' : 'smooth',
+                block: 'center',
+              })
+              highlightElementBriefly(target)
+              return
+            }
+            if (attempt < 8) window.setTimeout(() => reveal(attempt + 1), 250)
+          }
+          const currentPath = `${location.pathname}${location.search || ''}`
+          if (uiMatch.route && uiMatch.route !== currentPath && uiMatch.route !== location.pathname) {
+            navigate(uiMatch.route)
+            window.setTimeout(() => reveal(0), 350)
+          } else {
+            reveal(0)
           }
           return
         }

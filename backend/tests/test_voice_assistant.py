@@ -768,8 +768,8 @@ def test_female_tts_voice_selection_plan():
     from app.services.voice_service import EDGE_VOICES, select_tts_voice_plan
 
     plan = select_tts_voice_plan("en-IN")
-    assert plan["elevenlabs_voice_name"] == "Rachel"
-    assert plan["elevenlabs_voice_id"] == "21m00Tcm4TlvDq8ikWAM"
+    assert plan["elevenlabs_voice_name"] == "configured"
+    assert plan["elevenlabs_voice_id"] == "XA3P1cj7XJexe6Zq0ATX"
     assert plan["elevenlabs_model"] == "eleven_flash_v2_5"
     assert plan["gender"] == "female"
     assert EDGE_VOICES["en-IN"] == "en-IN-NeerjaNeural"
@@ -905,3 +905,66 @@ def test_image_upload_coerces_to_pdf():
     png = pix.tobytes("png")
     pdf = coerce_upload_to_pdf(png)
     assert pdf[:4] == b"%PDF"
+
+
+def test_elevenlabs_voice_id_default_and_trimming(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.ELEVENLABS_VOICE_ID == "XA3P1cj7XJexe6Zq0ATX"
+
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", '  "XA3P1cj7XJexe6Zq0ATX" ')
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "  'abc123'  ")
+    settings = Settings(_env_file=None)
+    assert settings.ELEVENLABS_VOICE_ID == "XA3P1cj7XJexe6Zq0ATX"
+    assert settings.ELEVENLABS_API_KEY == "abc123"
+
+
+def test_elevenlabs_retries_without_language_then_multilingual(monkeypatch):
+    import voice_pipeline.engine as engine
+
+    calls = []
+
+    class Resp:
+        def __init__(self, status, content=b""):
+            self.status_code = status
+            self.content = content
+            self.text = '{"detail":{"message":"bad request"}}'
+
+        def json(self):
+            return {"detail": {"message": "bad request"}}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append((url, dict(json)))
+        if len(calls) < 3:
+            return Resp(422)
+        return Resp(200, b"ID3audio")
+
+    class S:
+        ELEVENLABS_API_KEY = ' "test-key" '
+        ELEVENLABS_VOICE_ID = "'XA3P1cj7XJexe6Zq0ATX'"
+
+    monkeypatch.setattr(engine, "get_settings", lambda: S())
+    import httpx
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    audio = engine._elevenlabs_tts("Hello", "en-IN")
+    assert audio == b"ID3audio"
+    assert len(calls) == 3
+    assert calls[0][0].endswith("/XA3P1cj7XJexe6Zq0ATX")
+    assert calls[0][1]["model_id"] == "eleven_flash_v2_5"
+    assert "language_code" in calls[0][1]
+    assert calls[1][1]["model_id"] == "eleven_flash_v2_5"
+    assert "language_code" not in calls[1][1]
+    assert calls[2][1]["model_id"] == "eleven_multilingual_v2"
+    assert "language_code" not in calls[2][1]
+
+
+def test_brief_spoken_text_limits_sentences():
+    from voice_pipeline.engine import brief_spoken_text
+
+    text = "One fact. Two fact. Three fact. This is a stored-record lookup, not a diagnosis."
+    assert brief_spoken_text(text, "metformin") == "One fact. Two fact."
+    assert "Three fact" in brief_spoken_text(text, "explain in detail")

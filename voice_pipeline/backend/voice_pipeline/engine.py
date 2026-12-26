@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from difflib import SequenceMatcher, get_close_matches
 import io
+import logging
 import re
 import threading
 from typing import Optional
@@ -18,6 +19,9 @@ from voice_pipeline.disease_salt_lookup import (
     looks_like_catalog_query,
 )
 from voice_pipeline import host as pipeline_host
+from voice_pipeline.settings import DEFAULT_ELEVENLABS_VOICE_ID, clean_env_value
+
+logger = logging.getLogger(__name__)
 
 
 def get_supabase_admin():
@@ -72,7 +76,7 @@ MEDICATION_INDICATED_CONTEXT: dict[str, str] = {
     "amoxicillin-clavulanate": "antibiotic therapy context",
 }
 
-RACHEL_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
+RACHEL_VOICE_ID = "XA3P1cj7XJexe6Zq0ATX"  # Akshay's configured ElevenLabs voice (legacy name kept for imports)
 FEMALE_BROWSER_VOICE_HINTS = (
     "neerja",
     "heera",
@@ -618,6 +622,33 @@ def correct_stt_drug_names(query_text: str, facts: list[dict]) -> dict:
     return {"corrected_query": corrected, "corrections": corrections, "vocabulary": vocab}
 
 
+_DETAIL_REQUEST = re.compile(
+    r"\b(detail|details|detailed|explain|elaborate|full|everything|complete|more info|tell me more)\b|विस्तार|पूरा|వివర|పూర్తి",
+    re.IGNORECASE,
+)
+_SPOKEN_BOILERPLATE = re.compile(
+    r"\s*(This is a stored-record lookup, not a diagnosis\.|This is not a diagnosis\.)\s*",
+    re.IGNORECASE,
+)
+
+
+def brief_spoken_text(text: str, query_text: str = "", max_sentences: int = 2) -> str:
+    """Keep spoken voice replies to 1-2 short sentences unless the caller asks for details."""
+    clean = " ".join(str(text or "").split())
+    if not clean:
+        return ""
+    clean = _SPOKEN_BOILERPLATE.sub(" ", clean).strip()
+    clean = re.sub(r"\s*Sources:.*$", "", clean).strip()
+    if _DETAIL_REQUEST.search(str(query_text or "")):
+        return clean
+    parts = [p for p in re.split(r"(?<=[.?!।])\s+", clean) if p]
+    brief = " ".join(parts[:max_sentences]).strip()
+    if len(brief) > 260:
+        cut = brief[:260].rsplit(" ", 1)[0].rstrip(",;:")
+        brief = (cut or brief[:260]) + "…"
+    return brief or clean
+
+
 def route_voice_action(query_text: str, language: str) -> Optional[dict]:
     """Answer navigation / UI commands with zero LLM call."""
     text = re.sub(r"\s+", " ", (query_text or "").strip().lower())
@@ -1089,7 +1120,7 @@ def answer_voice_query(
             "action": action["action"],
             "target_language": action.get("target_language"),
             "answer_text": answer_text,
-            "spoken_text": answer_text,
+            "spoken_text": brief_spoken_text(answer_text, query_text),
             "cited_fact_ids": cited,
             "citations": _citations_for_ids(patient_id, cited, facts),
             "documented_conditions": engine["documented_conditions"],
@@ -1163,7 +1194,7 @@ def answer_voice_query(
         "stt_corrections": correction["corrections"],
         "action": None,
         "answer_text": result["answer_text"],
-        "spoken_text": result["answer_text"],
+        "spoken_text": brief_spoken_text(result["answer_text"], query_text),
         "cited_fact_ids": cited,
         "citations": _citations_for_ids(patient_id, cited, facts),
         "documented_conditions": engine["documented_conditions"],
@@ -1227,14 +1258,18 @@ def iter_voice_query_stream(
     }
 
 
+def _configured_voice_id(settings) -> str:
+    return clean_env_value(getattr(settings, "ELEVENLABS_VOICE_ID", "")) or DEFAULT_ELEVENLABS_VOICE_ID
+
+
 def select_tts_voice_plan(language: str) -> dict:
-    """Female-default TTS plan: ElevenLabs Rachel → Indian neural female → gTTS → browser female."""
+    """TTS plan: configured ElevenLabs voice → Indian neural female → gTTS → browser female."""
     language = normalize_language(language)
     settings = get_settings()
     return {
         "language": language,
-        "elevenlabs_voice_id": settings.ELEVENLABS_VOICE_ID or RACHEL_VOICE_ID,
-        "elevenlabs_voice_name": "Rachel",
+        "elevenlabs_voice_id": _configured_voice_id(settings),
+        "elevenlabs_voice_name": "configured",
         "elevenlabs_model": "eleven_flash_v2_5",
         "edge_voice": EDGE_VOICES.get(language, EDGE_VOICES["en-IN"]),
         "gtts_lang": GTTS_LANG.get(language, "en"),
@@ -1244,30 +1279,64 @@ def select_tts_voice_plan(language: str) -> dict:
     }
 
 
+def _elevenlabs_error_detail(response) -> str:
+    """Short error text from an ElevenLabs response. Never includes request headers or the API key."""
+    try:
+        body = response.json()
+        detail = body.get("detail", body) if isinstance(body, dict) else body
+        if isinstance(detail, dict):
+            detail = detail.get("message") or detail.get("status") or json.dumps(detail)
+        text = str(detail)
+    except Exception:
+        text = (getattr(response, "text", "") or "")
+    return " ".join(text.split())[:300]
+
+
 def _elevenlabs_tts(text: str, language: str) -> Optional[bytes]:
     settings = get_settings()
-    api_key = (settings.ELEVENLABS_API_KEY or "").strip()
+    api_key = clean_env_value(getattr(settings, "ELEVENLABS_API_KEY", ""))
     if not api_key:
+        logger.warning("ElevenLabs TTS skipped: ELEVENLABS_API_KEY is not set; falling back to edge-tts")
         return None
     import httpx
 
-    voice_id = settings.ELEVENLABS_VOICE_ID or RACHEL_VOICE_ID
+    language = normalize_language(language)
+    voice_id = _configured_voice_id(settings)
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-    try:
-        response = httpx.post(
-            url,
-            headers={"xi-api-key": api_key, "Accept": "audio/mpeg", "Content-Type": "application/json"},
-            json={
-                "text": text,
-                "model_id": "eleven_flash_v2_5",
-                "language_code": ELEVEN_LANG.get(language, "en"),
-            },
-            timeout=30.0,
-        )
+    attempts = [
+        {"model_id": "eleven_flash_v2_5", "language_code": ELEVEN_LANG.get(language, "en")},
+        {"model_id": "eleven_flash_v2_5"},
+        {"model_id": "eleven_multilingual_v2"},
+    ]
+    for index, payload in enumerate(attempts, start=1):
+        body = {"text": text, **payload}
+        try:
+            response = httpx.post(
+                url,
+                headers={"xi-api-key": api_key, "Accept": "audio/mpeg", "Content-Type": "application/json"},
+                json=body,
+                timeout=30.0,
+            )
+        except Exception as exc:
+            logger.warning(
+                "ElevenLabs TTS attempt %s (%s) errored for voice %s: %s",
+                index, payload["model_id"], voice_id, type(exc).__name__,
+            )
+            continue
         if response.status_code == 200 and response.content:
+            if index > 1:
+                logger.info("ElevenLabs TTS succeeded on attempt %s (%s) for voice %s", index, payload["model_id"], voice_id)
             return response.content
-    except Exception:
-        return None
+        logger.warning(
+            "ElevenLabs TTS attempt %s (%s%s) failed for voice %s: HTTP %s %s",
+            index,
+            payload["model_id"],
+            " + language_code" if "language_code" in payload else "",
+            voice_id,
+            response.status_code,
+            _elevenlabs_error_detail(response),
+        )
+    logger.warning("ElevenLabs TTS failed on all attempts for voice %s; falling back to edge-tts", voice_id)
     return None
 
 

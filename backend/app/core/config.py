@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,7 +27,19 @@ class Settings(BaseSettings):
     AI_USER_HOURLY_LIMIT: int = 80
 
     ELEVENLABS_API_KEY: str = ""
-    ELEVENLABS_VOICE_ID: str = "21m00Tcm4TlvDq8ikWAM"
+    ELEVENLABS_VOICE_ID: str = "XA3P1cj7XJexe6Zq0ATX"
+
+    @field_validator("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID", mode="before")
+    @classmethod
+    def _clean_elevenlabs_value(cls, value):
+        """Strip whitespace and accidental surrounding quotes from dashboard-pasted values."""
+        if value is None:
+            return ""
+        text = str(value).strip()
+        for _ in range(2):
+            if len(text) >= 2 and text[0] == text[-1] and text[0] in (chr(34), chr(39)):
+                text = text[1:-1].strip()
+        return text
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -1948,3 +1948,47 @@ test('lab trends combine blood pressure into dual-line systolic/diastolic series
   assert.equal(bp.points[0].systolic, 128)
   assert.equal(bp.points[0].diastolic, 80)
 })
+
+import {
+  briefVoiceReply,
+  findCatalogMatch,
+  resolveUiVoiceRequest,
+} from './uiVoiceCatalog.js'
+
+test('full-UI voice search finds pages, buttons, and controls across the patient workspace', () => {
+  const ctx = { role: 'patient', pathname: '/patient' }
+  assert.equal(resolveUiVoiceRequest('where is lab trends', ctx).route, '/patient/trends')
+  assert.equal(resolveUiVoiceRequest('show me the years dropdown', ctx).route, '/patient/history')
+  assert.equal(resolveUiVoiceRequest('what is doctor access', ctx).route, '/patient/access')
+  assert.equal(resolveUiVoiceRequest('where can I upload a report', ctx).route, '/patient/documents?upload=1')
+  assert.equal(resolveUiVoiceRequest('passport qr', ctx).route, '/patient/medistory-id')
+  assert.equal(resolveUiVoiceRequest('where is the date picker', ctx).route, '/patient/profile')
+  assert.equal(resolveUiVoiceRequest('body parts affected', ctx).route, '/patient/history')
+  assert.equal(findCatalogMatch('theme toggle', ctx).entry.id, 'theme-toggle')
+  const answer = resolveUiVoiceRequest('where is lab trends', ctx).answer
+  assert.ok(answer.split(/(?<=[.?!])\s+/).length <= 2)
+})
+
+test('full-UI voice search leaves clinical questions to the record search', () => {
+  const ctx = { role: 'patient', pathname: '/patient' }
+  assert.equal(resolveUiVoiceRequest('diabetes', ctx), null)
+  assert.equal(resolveUiVoiceRequest('blood pressure', ctx), null)
+  assert.equal(resolveUiVoiceRequest('what is my blood pressure', ctx), null)
+  assert.equal(resolveUiVoiceRequest('what medicines am I taking', ctx), null)
+  assert.equal(resolveUiVoiceRequest('history of diabetes', ctx), null)
+})
+
+test('doctor UI search targets the QR scanner and doctor history', () => {
+  const ctx = { role: 'doctor', pathname: '/doctor' }
+  assert.equal(resolveUiVoiceRequest('where is the qr scanner', ctx).route, '/doctor')
+  assert.equal(resolveUiVoiceRequest('open history', ctx).route, '/doctor/history')
+  assert.equal(resolveUiVoiceRequest('where is the 3d model', ctx).route, '/doctor/history')
+})
+
+test('voice replies stay brief and drop raw source id dumps', () => {
+  const brief = briefVoiceReply(
+    'Metformin is documented. Dose 500 mg. A third sentence follows. Sources: Rx (2023; id 10000000-0000-0000-0000-000000000002).'
+  )
+  assert.equal(brief, 'Metformin is documented. Dose 500 mg.')
+  assert.doesNotMatch(brief, /Sources:/)
+})

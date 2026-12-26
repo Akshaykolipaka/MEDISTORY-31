@@ -199,8 +199,8 @@ def test_organ_hotspots_from_extracted_facts():
 
 def test_female_tts_voice_plan():
     plan = select_tts_voice_plan("en-IN")
-    assert plan["elevenlabs_voice_name"] == "Rachel"
-    assert plan["elevenlabs_voice_id"] == "21m00Tcm4TlvDq8ikWAM"
+    assert plan["elevenlabs_voice_name"] == "configured"
+    assert plan["elevenlabs_voice_id"] == "XA3P1cj7XJexe6Zq0ATX"
     assert EDGE_VOICES["en-IN"] == "en-IN-NeerjaNeural"
     assert EDGE_VOICES["hi-IN"] == "hi-IN-SwaraNeural"
     assert EDGE_VOICES["te-IN"] == "te-IN-ShrutiNeural"
