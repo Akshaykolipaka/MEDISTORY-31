@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Bone,
   Brain,
@@ -158,6 +159,10 @@ export function AnatomyExplorer({
   onRequestUpload = null,
   onRequestCamera = null,
   headerExtra = null,
+  lockGenderToProfile = false,
+  selectedRegionId: controlledRegionId = null,
+  onSelectRegionChange = null,
+  periodLabel = null,
 }) {
   const readiness = useMemo(
     () => evaluateAnatomyReadiness({ documents, processedCount, facts }),
@@ -167,7 +172,12 @@ export function AnatomyExplorer({
   const autoGender = useMemo(() => detectAnatomyGender(patient), [patient])
   const [overrideGender, setOverrideGender] = useState('auto')
   const [layer, setLayer] = useState('all')
-  const [selectedRegionId, setSelectedRegionId] = useState('heart')
+  const [internalRegionId, setInternalRegionId] = useState('heart')
+  const selectedRegionId = controlledRegionId || internalRegionId
+  const handleRegionSelect = (nextRegionId) => {
+    setInternalRegionId(nextRegionId)
+    onSelectRegionChange?.(nextRegionId)
+  }
   const [activeSubstructure, setActiveSubstructure] = useState(null)
   // Substructure chips stay collapsed on the default "All" layer and open automatically
   // once a specific layer (Muscles / Nerves / Skeleton / Organs) is selected.
@@ -191,13 +201,18 @@ export function AnatomyExplorer({
     if (!readiness.ready) return
     if ((regionContexts[selectedRegionId]?.total || 0) === 0) {
       const firstPopulated = REGIONS.find((r) => (regionContexts[r.id]?.total || 0) > 0)
-      if (firstPopulated && firstPopulated.id !== selectedRegionId) {
-        setSelectedRegionId(firstPopulated.id)
+      if (!controlledRegionId && firstPopulated && firstPopulated.id !== selectedRegionId) {
+        setInternalRegionId(firstPopulated.id)
       }
     }
   }, [readiness.ready, regionContexts, patient?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const activeGender = overrideGender === 'auto' ? autoGender.gender : overrideGender
+  const profileSexSet = autoGender.source === 'record'
+  const activeGender = lockGenderToProfile
+    ? autoGender.gender
+    : overrideGender === 'auto'
+      ? autoGender.gender
+      : overrideGender
   const genderLabel = GENDER_LABELS[activeGender] || 'Neutral'
   const activeRegion = REGIONS.find((r) => r.id === selectedRegionId) || REGIONS[0]
   const activeContext = regionContexts[activeRegion.id] || classifyRegionContext([])
@@ -221,14 +236,17 @@ export function AnatomyExplorer({
     return ANATOMY_SUBSTRUCTURES.filter((s) => s.layer === layer)
   }, [layer])
 
-  const sourceLabel =
-    overrideGender !== 'auto'
+  const sourceLabel = lockGenderToProfile
+    ? profileSexSet
+      ? `Profile gender: ${genderLabel}`
+      : 'Gender not set in Profile'
+    : overrideGender !== 'auto'
       ? `Manual: ${genderLabel}`
       : autoGender.source === 'record'
-        ? `From report sex: ${genderLabel}`
+        ? `From profile/report: ${genderLabel}`
         : autoGender.source === 'inferred'
           ? `Inferred from name: ${genderLabel}`
-          : 'Neutral fallback'
+          : 'Default model'
 
   const statusSubtitle = readiness.ready
     ? `Interactive 3D Clinical Atlas · ${readiness.processedCount} processed report${readiness.processedCount === 1 ? '' : 's'}`
@@ -274,20 +292,37 @@ export function AnatomyExplorer({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {periodLabel && (
+            <span className="inline-flex items-center rounded-full border border-[#1525A8]/25 bg-[#1525A8]/10 px-3 py-1 text-[11px] font-bold text-[#1525A8]">
+              Viewing: {periodLabel}
+            </span>
+          )}
           {headerExtra}
-          <SlidingToggle
-            variant="paper"
-            size="sm"
-            role="group"
-            ariaLabel="Anatomy figure selection"
-            value={overrideGender}
-            onChange={setOverrideGender}
-            options={[
-              { id: 'auto', label: 'Auto', cursorLabel: 'Auto' },
-              { id: 'female', label: 'Female', cursorLabel: 'Female' },
-              { id: 'male', label: 'Male', cursorLabel: 'Male' },
-            ]}
-          />
+          {lockGenderToProfile ? (
+            !profileSexSet && (
+              <Link
+                to="/patient/profile"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#1525A8]/25 bg-[#FFFDF5] px-3 py-1.5 text-[11px] font-semibold text-[#1525A8] hover:bg-[#EFEAD5] transition-colors"
+              >
+                <User className="h-3.5 w-3.5" />
+                Set your gender in Profile to personalize your 3D model →
+              </Link>
+            )
+          ) : (
+            <SlidingToggle
+              variant="paper"
+              size="sm"
+              role="group"
+              ariaLabel="Anatomy figure selection"
+              value={overrideGender}
+              onChange={setOverrideGender}
+              options={[
+                { id: 'auto', label: 'Auto', cursorLabel: 'Auto' },
+                { id: 'female', label: 'Female', cursorLabel: 'Female' },
+                { id: 'male', label: 'Male', cursorLabel: 'Male' },
+              ]}
+            />
+          )}
         </div>
       </div>
 
@@ -321,7 +356,7 @@ export function AnatomyExplorer({
             regionContexts={regionContexts}
             selectedRegionId={selectedRegionId}
             onSelectRegion={(regionId, sub) => {
-              setSelectedRegionId(regionId)
+              handleRegionSelect(regionId)
               if (sub) setActiveSubstructure(sub)
             }}
             onHoverSubstructure={(sub) => {
@@ -437,7 +472,7 @@ export function AnatomyExplorer({
                     data-cursor="Inspect"
                     onClick={() => {
                       setActiveSubstructure(sub)
-                      setSelectedRegionId(sub.regionId)
+                      handleRegionSelect(sub.regionId)
                     }}
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-[background-color,border-color,color] duration-150 ${
                       active

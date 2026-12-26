@@ -22,7 +22,7 @@ import { AdminPatientsPage } from './pages/admin/AdminPatientsPage'
 import { AdminAccessPage } from './pages/admin/AdminAccessPage'
 import { AdminAuditPage } from './pages/admin/AdminAuditPage'
 import { DoctorDashboard } from './pages/doctor/DoctorDashboard'
-import { PatientDirectoryPage } from './pages/doctor/PatientDirectoryPage'
+import { DoctorHistoryPage } from './pages/doctor/DoctorHistoryPage'
 import { PatientDetailPage } from './pages/doctor/PatientDetailPage'
 import { DoctorUploadPage } from './pages/doctor/DoctorUploadPage'
 import { PatientDashboard } from './pages/patient/PatientDashboard'
@@ -124,7 +124,7 @@ export default function App() {
                     path="/doctor/patients"
                     element={
                       <ProtectedRoute allowedRoles={['doctor']}>
-                        <PatientDirectoryPage />
+                        <DoctorHistoryPage />
                       </ProtectedRoute>
                     }
                   />

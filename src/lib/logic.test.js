@@ -83,6 +83,9 @@ import {
   normalizeDoctorVerificationStatus,
 } from './doctorVerification.js'
 import { csvSafeCell, escapeCsvField } from './csvExport.js'
+import { extractLatestVitals } from './extractVitals.js'
+import { buildTimelinePeriods, filterByPeriodAndRegion } from './timelineAnatomy.js'
+import { mergeDoctorHistory } from './doctorHistory.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -754,4 +757,71 @@ test('csv export escapes quotes and formula injection prefixes', () => {
   assert.equal(csvSafeCell('@SUM(A1)'), "'@SUM(A1)")
   assert.equal(escapeCsvField('Meera, Nair'), '"Meera, Nair"')
   assert.equal(escapeCsvField('He said "hello"'), '"He said ""hello"""')
+})
+
+test('extractLatestVitals picks the most recent real readings and never invents values', () => {
+  const empty = extractLatestVitals([])
+  assert.equal(empty.temperature, null)
+  assert.equal(empty.weight, null)
+  assert.equal(empty.bloodPressure, null)
+  assert.equal(empty.bloodSugar, null)
+
+  const vitals = extractLatestVitals([
+    { name: 'Body Temperature', value: '98.4', unit: '°F', event_date: '2025-02-10', category: 'vital' },
+    { name: 'Temperature', value: '99.1', unit: '°F', event_date: '2026-12-18', category: 'vital' },
+    { name: 'Weight', value: '72.5', unit: 'kg', event_date: '2026-11-02', category: 'vital' },
+    { name: 'Blood Pressure', value: '128/82', unit: 'mmHg', event_date: '2026-12-10', category: 'vital' },
+    { name: 'Blood Pressure', value: '140/90', unit: 'mmHg', event_date: '2024-05-01', category: 'vital' },
+    { name: 'Fasting Glucose', value: '104', unit: 'mg/dL', event_date: '2026-12-15', category: 'lab' },
+    { name: 'Temperature', value: '105', unit: '°F', event_date: '2026-12-20', verification_status: 'rejected' },
+  ])
+
+  assert.equal(vitals.temperature.value, '99.1 °F')
+  assert.equal(vitals.temperature.formattedDate, 'Dec 18, 2026')
+  assert.equal(vitals.weight.value, '72.5 kg')
+  assert.equal(vitals.bloodPressure.value, '128/82 mmHg')
+  assert.equal(vitals.bloodSugar.value, '104 mg/dL')
+  assert.equal(vitals.bloodSugar.subtype, 'Fasting Glucose')
+})
+
+test('timelineAnatomy groups periods chronologically and syncs period + organ filters', () => {
+  const facts = [
+    { id: 'f1', name: 'Hypertension', category: 'diagnosis', event_date: '2024-07-12', document_id: 'd1' },
+    { id: 'f2', name: 'HbA1c', value: '7.4', unit: '%', category: 'lab', event_date: '2025-03-04', document_id: 'd2' },
+    { id: 'f3', name: 'TSH', value: '6.2', unit: 'mIU/L', category: 'lab', event_date: '2025-09-19', document_id: 'd3' },
+  ]
+  const documents = [
+    { id: 'd1', filename: 'cardio_2024.pdf', document_date: '2024-07-12', processing_status: 'done' },
+    { id: 'd2', filename: 'labs_mar_2025.pdf', document_date: '2025-03-04', processing_status: 'done' },
+    { id: 'd3', filename: 'thyroid_sep_2025.pdf', document_date: '2025-09-19', processing_status: 'done' },
+  ]
+
+  const { years } = buildTimelinePeriods({ facts, documents })
+  assert.deepEqual(years.map((y) => y.year), ['2025', '2024'])
+  assert.equal(years[0].dates.length, 2)
+
+  const only2024 = filterByPeriodAndRegion({ facts, documents, periodKey: 'year:2024' })
+  assert.equal(only2024.filteredFacts.length, 1)
+  assert.deepEqual(only2024.affectedRegions.map((r) => r.id), ['heart'])
+  assert.deepEqual(only2024.filteredDocuments.map((d) => d.id), ['d1'])
+
+  const onlyEndocrine = filterByPeriodAndRegion({ facts, documents, periodKey: 'all', regionId: 'endocrine' })
+  assert.equal(onlyEndocrine.filteredFacts.length, 1)
+  assert.equal(onlyEndocrine.filteredFacts[0].id, 'f3')
+  assert.deepEqual(onlyEndocrine.filteredDocuments.map((d) => d.id), ['d3'])
+})
+
+test('mergeDoctorHistory merges backend patients and local views in chronological order', () => {
+  const merged = mergeDoctorHistory(
+    [
+      { id: 'p1', full_name: 'Asha Rao', patient_code: 'SYN-1', created_at: '2026-01-01T10:00:00Z' },
+      { id: 'p2', full_name: 'Ravi Kumar', patient_code: 'SYN-2', created_at: '2026-01-02T10:00:00Z' },
+    ],
+    [
+      { id: 'p1', full_name: 'Asha Rao', patient_code: 'SYN-1', last_viewed_at: '2026-12-26T12:00:00Z', view_count: 3 },
+    ]
+  )
+  assert.equal(merged.length, 2)
+  assert.equal(merged[0].id, 'p1')
+  assert.equal(merged[0].view_count, 3)
 })

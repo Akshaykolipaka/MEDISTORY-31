@@ -1,10 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, PersonStanding, QrCode, ShieldCheck, Upload } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  CheckCircle2,
+  Droplets,
+  PersonStanding,
+  QrCode,
+  Scale,
+  ShieldCheck,
+  Thermometer,
+  Upload,
+} from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { useAuth } from '../../context/AuthContext'
 import { apiRequest } from '../../lib/api'
+import { extractLatestVitals } from '../../lib/extractVitals'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { BalanceRing, DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
@@ -55,10 +67,39 @@ export function PatientDashboard() {
   const totalCheckItems = factsCount + openDisc + verifiedDisc
   const verifiedPct = totalCheckItems > 0 ? ((verifiedFacts + verifiedDisc) / totalCheckItems) * 100 : 100
 
+  const vitals = useMemo(() => extractLatestVitals(record?.facts || []), [record?.facts])
+
+  const vitalCards = [
+    {
+      id: 'temperature',
+      label: 'Temperature',
+      icon: Thermometer,
+      reading: vitals.temperature,
+    },
+    {
+      id: 'weight',
+      label: 'Weight',
+      icon: Scale,
+      reading: vitals.weight,
+    },
+    {
+      id: 'bloodPressure',
+      label: 'Blood Pressure',
+      icon: Activity,
+      reading: vitals.bloodPressure,
+    },
+    {
+      id: 'bloodSugar',
+      label: vitals.bloodSugar?.subtype || 'Blood Sugar',
+      icon: Droplets,
+      reading: vitals.bloodSugar,
+    },
+  ]
+
   return (
     <AppShell
       title={`Good day, ${profile?.full_name || 'Patient'}`}
-      subtitle="Your health summary & access overview"
+      subtitle="Your health summary, latest vitals & access overview"
       navItems={PATIENT_NAV}
     >
       {loading ? (
@@ -119,6 +160,73 @@ export function PatientDashboard() {
             </div>
           </div>
 
+          {/* Latest Vitals extracted strictly from uploaded reports */}
+          <section aria-label="Latest Vitals" data-testid="patient-latest-vitals" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base font-bold text-primary-navy">Latest Vitals</h2>
+                <p className="text-xs text-muted-slate">
+                  Automatically updated from your most recent uploaded prescriptions &amp; lab reports
+                </p>
+              </div>
+              <Link
+                to="/patient/documents"
+                className="text-xs font-semibold text-[#1525A8] hover:underline inline-flex items-center gap-1"
+              >
+                Upload new report
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {vitalCards.map((item) => {
+                const Icon = item.icon
+                const hasReading = Boolean(item.reading?.value)
+                return (
+                  <div
+                    key={item.id}
+                    data-testid={`vital-card-${item.id}`}
+                    className="daylight-card relative overflow-hidden p-5 flex flex-col justify-between gap-3"
+                  >
+                    <DaylightWaveBackdrop variant="lavender" />
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-slate">
+                        {item.label}
+                      </span>
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pale-lavender text-secondary-navy">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                    </div>
+
+                    <div className="relative z-10 space-y-1">
+                      {hasReading ? (
+                        <>
+                          <p className="font-display text-2xl font-bold text-primary-navy tracking-tight">
+                            {item.reading.value}
+                          </p>
+                          <p className="text-[11px] font-medium text-muted-slate">
+                            {item.reading.formattedDate
+                              ? `Last recorded: ${item.reading.formattedDate}`
+                              : 'Last recorded: Date unknown'}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-display text-base font-bold text-muted-slate/85">
+                            Not recorded yet
+                          </p>
+                          <p className="text-[11px] text-muted-slate">
+                            Extracted automatically from reports
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
           {/* Quick actions — the 3D Body Map lives on My History */}
           <section aria-label="Quick actions" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Link
@@ -136,7 +244,7 @@ export function PatientDashboard() {
                   <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                 </p>
                 <p className="text-xs text-secondary-navy/85">
-                  Explore your 3D anatomy with findings mapped from your reports, in My History.
+                  Time-travel your timeline &amp; see which body parts were affected in My History.
                 </p>
               </div>
             </Link>
@@ -187,7 +295,6 @@ export function PatientDashboard() {
           </section>
         </div>
       )}
-
     </AppShell>
   )
 }

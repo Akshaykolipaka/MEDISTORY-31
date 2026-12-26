@@ -662,6 +662,7 @@ export default function AnatomyScene(props: Props) {
         antialias: true,
         alpha: true,
         stencil: true,
+        powerPreference: 'high-performance',
       });
     } catch {
       latest.current.onError(
@@ -684,7 +685,7 @@ export default function AnatomyScene(props: Props) {
     renderer.setClearColor(0, 0);
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 1.08;
     renderer.localClippingEnabled = true;
     canvas.setAttribute(
       'aria-label',
@@ -699,13 +700,15 @@ export default function AnatomyScene(props: Props) {
     scene.environment = environment.texture;
     room.dispose();
     pmrem.dispose();
-    scene.add(new T.HemisphereLight(0xfffaf4, 0xbdb1a4, 1.05));
-    const key = new T.DirectionalLight(0xfff7ea, 2.35);
-    key.position.set(-2.4, 3.3, 4.3);
-    const rim = new T.DirectionalLight(0xe8f2ff, 1.85);
+    scene.add(new T.HemisphereLight(0xfffaf4, 0x3b4252, 1.15));
+    const key = new T.DirectionalLight(0xfff8ee, 2.65);
+    key.position.set(-2.4, 3.4, 4.5);
+    const fill = new T.DirectionalLight(0xdce9ff, 0.95);
+    fill.position.set(3.2, 1.2, 3.2);
+    const rim = new T.DirectionalLight(0xe4efff, 2.15);
     rim.position.set(2.8, 2.4, -3.8);
     const shadow = contactShadow();
-    scene.add(key, rim, shadow);
+    scene.add(key, fill, rim, shadow);
 
     const { parts } = atlas;
     const outerSkin = parts.map(isOuterSkin);

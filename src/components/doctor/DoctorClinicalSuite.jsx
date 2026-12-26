@@ -16,7 +16,7 @@ import { RadarTab } from './RadarTab'
 import { BriefTab } from './BriefTab'
 import { CompareTab } from './CompareTab'
 import { MissingHistoryTab } from './MissingHistoryTab'
-import { AnatomyExplorer } from './AnatomyExplorer'
+import { TimelineAnatomySync } from './TimelineAnatomySync'
 
 export const DOCTOR_INSIGHT_TABS = [
   { id: 'anatomy', label: 'Anatomy', icon: Activity },
@@ -128,7 +128,7 @@ export function DoctorClinicalSuite({
       </section>
 
       {activeTab === 'anatomy' && (
-        <AnatomyExplorer
+        <TimelineAnatomySync
           patient={overview?.patient}
           documents={documents}
           processedCount={processedCount}

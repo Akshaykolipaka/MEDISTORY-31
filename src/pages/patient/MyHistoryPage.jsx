@@ -8,7 +8,7 @@ import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { TimelineTab } from '../../components/doctor/TimelineTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
-import { AnatomyExplorer } from '../../components/doctor/AnatomyExplorer'
+import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync'
 import { LabTrendChart } from '../../components/doctor/LabTrendChart'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
@@ -160,11 +160,12 @@ export function MyHistoryPage() {
           )}
 
           <div id="anatomy" className="scroll-mt-24">
-          <AnatomyExplorer
+          <TimelineAnatomySync
             patient={patient}
             documents={documents}
             facts={facts}
             discrepancies={insights.discrepancies}
+            lockGenderToProfile={true}
             onRequestUpload={() => navigate('/patient/documents')}
             onRequestCamera={() => navigate('/patient/documents')}
             onOpenDocument={(documentId, page, bbox, quoteText) =>

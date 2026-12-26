@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { apiRequest } from '../lib/api'
+import { recordDoctorPatientView } from '../lib/doctorHistory'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { DisclaimerBanner } from '../components/layout/DisclaimerBanner'
@@ -122,6 +123,9 @@ export function MedistoryIDScanView() {
         })
         setDoctorBundle(res)
         setPublicCard(res.medistory_id)
+        if (res.patient?.id) {
+          recordDoctorPatientView(profile?.id, res.patient, 'qr_scan')
+        }
       } else {
         const card = await apiRequest(`/medistory-id/${encodeURIComponent(token)}`, { skipAuth: true })
         setPublicCard(card)

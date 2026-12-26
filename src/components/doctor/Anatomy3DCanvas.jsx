@@ -96,6 +96,7 @@ const REGION_MATCHERS = {
   metabolic: (p) => /pancrea/i.test(p.name) && !/vein|artery|arterial/i.test(p.name),
   renal: (p) => /kidney/i.test(p.name),
   skeletal: (p) => p.system === 'skeletal',
+  lungs: (p) => /lung|bronch|trachea/i.test(p.name) || p.system === 'respiratory',
 }
 
 const STATUS_SEVERITY = {
@@ -106,7 +107,7 @@ const STATUS_SEVERITY = {
 
 function regionForPart(part) {
   // Most specific organs first so e.g. the thyroid gland is endocrine, not respiratory cartilage.
-  for (const id of ['endocrine', 'renal', 'metabolic', 'heart', 'neuro', 'skeletal']) {
+  for (const id of ['endocrine', 'renal', 'metabolic', 'heart', 'lungs', 'neuro', 'skeletal']) {
     if (id === 'endocrine' && !/thyroid gland|parathyroid/i.test(part.name)) continue
     if (REGION_MATCHERS[id](part)) return id
   }
@@ -244,7 +245,7 @@ export function Anatomy3DCanvas({
     return Object.keys(out).length ? out : undefined
   }, [atlas, regionContexts, regionParts])
 
-  const framing = useMemo(() => ({ left: 0, right: 0, top: 40, bottom: 52 }), [])
+  const framing = useMemo(() => ({ left: 0, right: 0, top: 26, bottom: 48 }), [])
 
   const handleSelect = (id) => {
     const part = partsById.get(id)
@@ -281,8 +282,15 @@ export function Anatomy3DCanvas({
       data-testid="anatomy-3d-stage"
       data-anatomy-model="anatomy-studio"
       data-anatomy-sex={sex}
+      data-studio-backdrop="dark"
       data-cursor="Drag 3D"
-      className="relative mx-auto w-full min-w-0 max-w-full h-[440px] sm:h-[520px] rounded-2xl border border-[#D4CCA8] bg-[#EAE2C8] shadow-[0_18px_44px_rgba(17,22,58,0.12),inset_0_1px_0_rgba(255,255,255,0.65)] overflow-hidden"
+      style={{
+        backgroundColor: '#16191e',
+        backgroundImage:
+          'radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.06) 0%, rgba(15,18,23,0.45) 75%), radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px)',
+        backgroundSize: '100% 100%, 22px 22px',
+      }}
+      className="relative mx-auto w-full min-w-0 max-w-full h-[460px] sm:h-[540px] rounded-2xl border border-[#2C3240] shadow-[0_22px_52px_rgba(12,15,24,0.34),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden"
     >
       <style>{ANATOMY_STUDIO_SCENE_CSS}</style>
 
@@ -300,7 +308,7 @@ export function Anatomy3DCanvas({
                 state={state}
                 conditionHighlights={conditionHighlights}
                 progressivePicking={true}
-                dark={night}
+                dark={true}
                 framing={framing}
                 onSelect={handleSelect}
                 onProgress={(percent) => setProgress(Math.round(percent))}
@@ -316,7 +324,7 @@ export function Anatomy3DCanvas({
           role="status"
           aria-live="polite"
           data-testid="anatomy-3d-loading"
-          className="pointer-events-none absolute top-2.5 right-2.5 z-10 rounded-lg border border-[#DCD5B9] bg-[#FFFDF5]/90 px-2.5 py-1 text-[10px] font-mono font-semibold text-[#535775]"
+          className="pointer-events-none absolute top-2.5 right-2.5 z-10 rounded-lg border border-white/15 bg-[#101318]/85 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-semibold text-[#E8ECF5]"
         >
           {loading ? 'Loading 3D anatomy…' : `Loading 3D anatomy · ${progress}%`}
         </div>
@@ -335,7 +343,7 @@ export function Anatomy3DCanvas({
       )}
 
       {/* Subtle top-left drag/zoom guidance */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-lg border border-[#DCD5B9] bg-[#FFFDF5]/90 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] font-mono font-semibold text-[#535775]">
+      <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-lg border border-white/15 bg-[#101318]/80 backdrop-blur-md px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] font-mono font-semibold text-[#D6DCE8]">
         <span className="sm:hidden">Drag 360° · Zoom</span>
         <span className="hidden sm:inline">Drag 360° · Scroll to zoom</span>
       </div>
@@ -344,7 +352,7 @@ export function Anatomy3DCanvas({
       <div
         role="group"
         aria-label="3D anatomy camera views"
-        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 sm:gap-1 rounded-xl border border-[#D4CCB0] bg-[#FFFDF5]/95 p-1 shadow-[0_8px_22px_rgba(17,22,58,0.12)] max-w-[calc(100%-16px)]"
+        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 sm:gap-1 rounded-xl border border-white/15 bg-[#101318]/88 backdrop-blur-md p-1 shadow-[0_12px_28px_rgba(0,0,0,0.45)] max-w-[calc(100%-16px)]"
       >
         {[
           { id: 'anterior', label: 'Anterior' },
@@ -361,8 +369,8 @@ export function Anatomy3DCanvas({
               onClick={() => triggerPreset(item.id)}
               className={`rounded-lg px-2 sm:px-3 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-[background-color,color] duration-200 ${
                 active
-                  ? 'bg-[#1525A8] text-[#F6F2DF]'
-                  : 'text-[#11163A] hover:bg-[#EFEAD5] hover:text-[#1525A8]'
+                  ? 'bg-[#2541E8] text-white shadow-[0_4px_12px_rgba(37,65,232,0.4)]'
+                  : 'text-[#D8DEE9] hover:bg-white/10 hover:text-white'
               }`}
             >
               {item.label}
@@ -374,7 +382,7 @@ export function Anatomy3DCanvas({
           data-cursor="Reset"
           onClick={() => triggerPreset('reset')}
           aria-label="Reset 3D view"
-          className="inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold text-[#535775] hover:bg-[#EFEAD5] hover:text-[#1525A8] whitespace-nowrap"
+          className="inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold text-[#A9B4C7] hover:bg-white/10 hover:text-white whitespace-nowrap"
         >
           <RotateCcw className="h-3 w-3 shrink-0" />
           Reset

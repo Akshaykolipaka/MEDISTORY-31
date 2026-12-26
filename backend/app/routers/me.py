@@ -45,6 +45,15 @@ class GrantDoctorByEmailRequest(BaseModel):
     expires_at: Optional[str] = None
 
 
+class UpdateMyProfileRequest(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    sex: Optional[str] = Field(default=None, max_length=32)
+    date_of_birth: Optional[str] = Field(default=None, max_length=32)
+    blood_group: Optional[str] = Field(default=None, max_length=16)
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=160)
+    emergency_contact_phone: Optional[str] = Field(default=None, max_length=64)
+
+
 @router.get("/record")
 def get_my_record(
     request: Request,
@@ -537,3 +546,65 @@ def regenerate_my_detailed_dossier(
         request=request,
     )
     return {**dossier, "signed_url": signed_url}
+
+
+@router.patch("/patient")
+@router.patch("/profile")
+def update_my_patient_profile(
+    body: UpdateMyProfileRequest,
+    request: Request,
+    user: AuthenticatedUser = Depends(require_role("patient")),
+):
+    patient = resolve_self_patient(user)
+    pid = patient["id"]
+    sb = get_supabase_admin()
+
+    update_payload = {}
+    if body.full_name is not None:
+        cleaned = body.full_name.strip()
+        if cleaned:
+            update_payload["full_name"] = cleaned
+    if body.sex is not None:
+        sex_clean = body.sex.strip()
+        if sex_clean:
+            low = sex_clean.lower()
+            if low in ("male", "m"):
+                update_payload["sex"] = "Male"
+            elif low in ("female", "f"):
+                update_payload["sex"] = "Female"
+            else:
+                update_payload["sex"] = sex_clean
+        else:
+            update_payload["sex"] = None
+    if body.date_of_birth is not None:
+        dob_clean = body.date_of_birth.strip()
+        update_payload["date_of_birth"] = dob_clean or None
+    if body.blood_group is not None:
+        bg_clean = body.blood_group.strip().upper()
+        update_payload["blood_group"] = bg_clean or None
+    if body.emergency_contact_name is not None:
+        update_payload["emergency_contact_name"] = body.emergency_contact_name.strip() or None
+    if body.emergency_contact_phone is not None:
+        update_payload["emergency_contact_phone"] = body.emergency_contact_phone.strip() or None
+
+    if not update_payload:
+        return {"patient": patient}
+
+    res = (
+        sb.table("patients")
+        .update(update_payload)
+        .eq("id", pid)
+        .execute()
+    )
+    updated = (res.data or [None])[0] or {**patient, **update_payload}
+
+    write_audit_log(
+        actor_id=user.id,
+        action="patient.update_profile",
+        resource_type="patient",
+        resource_id=pid,
+        patient_id=pid,
+        metadata={"updated_fields": sorted(update_payload.keys())},
+        request=request,
+    )
+    return {"patient": updated}

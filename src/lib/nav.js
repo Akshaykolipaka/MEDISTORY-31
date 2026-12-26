@@ -25,7 +25,7 @@ export const ADMIN_NAV = [
 
 export const DOCTOR_NAV = [
   { to: '/doctor', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/doctor/patients', label: 'Patient Directory', icon: FolderKanban },
+  { to: '/doctor/history', label: 'History', icon: Clock },
   { to: '/doctor/upload', label: 'Upload & Review', icon: FileUp },
 ]
 

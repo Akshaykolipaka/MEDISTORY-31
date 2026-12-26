@@ -27,7 +27,9 @@ import { BriefTab } from '../../components/doctor/BriefTab'
 import { MissingHistoryTab } from '../../components/doctor/MissingHistoryTab'
 import { ChatTab } from '../../components/doctor/ChatTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
-import { AnatomyExplorer } from '../../components/doctor/AnatomyExplorer'
+import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync'
+import { useAuth } from '../../context/AuthContext'
+import { recordDoctorPatientView } from '../../lib/doctorHistory'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
@@ -66,6 +68,7 @@ export function PatientDetailPage() {
   const [cameraOpen, setCameraOpen] = useState(false)
   useOpenPatientScope(patientId || null)
   const fileInputRef = useRef(null)
+  const { profile } = useAuth()
   const toast = useToast()
 
   useEffect(() => {
@@ -212,6 +215,12 @@ export function PatientDetailPage() {
 
   const patient = overview?.patient
 
+  useEffect(() => {
+    if (patient?.id && profile?.role === 'doctor') {
+      recordDoctorPatientView(profile.id, patient, 'chart')
+    }
+  }, [patient?.id, profile?.id, profile?.role])
+
   return (
     <AppShell
       title={patient ? patient.full_name : 'Patient Record'}
@@ -220,11 +229,11 @@ export function PatientDetailPage() {
     >
       <div className="no-print mb-4">
         <Link
-          to="/doctor/patients"
+          to="/doctor/history"
           className="btn-ios-secondary px-4 py-1.5 min-h-[34px] text-xs"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Patient Directory
+          Back to History
         </Link>
       </div>
 
@@ -380,12 +389,12 @@ export function PatientDetailPage() {
           )}
 
           {activeTab === 'anatomy' && (
-            <AnatomyExplorer
+            <TimelineAnatomySync
               patient={patient}
               documents={documents}
-              processedCount={overview?.counts?.processed_documents}
               facts={patientFacts}
               discrepancies={overview?.open_discrepancies || []}
+              lockGenderToProfile={false}
               onOpenDocument={openSignedPdf}
               onRequestUpload={() => selectTab('documents')}
               onRequestCamera={() => setCameraOpen(true)}

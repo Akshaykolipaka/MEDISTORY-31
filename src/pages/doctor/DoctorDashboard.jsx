@@ -1,359 +1,151 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowRight, CheckCircle2, FileText, FolderKanban, QrCode, Upload, Users } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, Clock, QrCode, Search, ShieldCheck } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { DOCTOR_NAV } from '../../lib/nav'
 import { useAuth } from '../../context/AuthContext'
-import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
-import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
-import { SlidingToggle } from '../../components/ui/SlidingToggle'
-import { BalanceRing, DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
+import { apiRequest } from '../../lib/api'
+import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { QRScannerModal } from '../../components/doctor/QRScannerModal'
-import { ContradictionCard } from '../../components/doctor/RadarTab'
-import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
-import { NumberOdometer } from '../../components/ui/NumberOdometer'
-import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
-import { doctorVerificationNotice } from '../../lib/doctorVerification'
+
+function extractMedistoryToken(raw) {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed) return ''
+  const match = trimmed.match(/\/medistory-id\/([^/?#]+)/i)
+  if (match && match[1]) return decodeURIComponent(match[1])
+  return trimmed
+}
 
 export function DoctorDashboard() {
   const { profile } = useAuth()
-  const [patients, setPatients] = useState([])
-  const [overviews, setOverviews] = useState({})
-  const [contradictions, setContradictions] = useState([])
-  const [notes, setNotes] = useState({})
-  const [filter, setFilter] = useState('all')
-  const [busyId, setBusyId] = useState('')
-  const [viewer, setViewer] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [scannerOpen, setScannerOpen] = useState(false)
-  useOpenPatientScope(patients[0]?.id || null)
+  const navigate = useNavigate()
   const toast = useToast()
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [idInput, setIdInput] = useState('')
+  const [lookingUp, setLookingUp] = useState(false)
 
-  const verificationNotice = doctorVerificationNotice(profile)
-
-  const loadData = async (silent = false) => {
-    if (verificationNotice) {
-      setPatients([])
-      setOverviews({})
-      setContradictions([])
-      setLoading(false)
-      setError('')
+  const handleManualOpen = async (e) => {
+    e.preventDefault()
+    const raw = idInput.trim()
+    if (!raw) {
+      toast.error('Enter a MedistoryID token, QR link, or patient code.')
       return
     }
-    if (!silent) setLoading(true)
-    setError('')
+
+    const token = extractMedistoryToken(raw)
+    setLookingUp(true)
     try {
-      const res = await apiRequest('/patients')
-      const list = res.items || []
-      setPatients(list)
-
-      const targetPatients = list.slice(0, 12)
-      const [ovEntries, discLists] = await Promise.all([
-        Promise.all(
-          targetPatients.map(async (p) => {
-            try {
-              const ov = await apiRequest(`/patients/${p.id}/overview`)
-              return [p.id, ov]
-            } catch {
-              return [p.id, null]
-            }
-          })
-        ),
-        Promise.all(
-          targetPatients.map(async (p) => {
-            try {
-              const dRes = await apiRequest(`/patients/${p.id}/discrepancies`)
-              return (dRes.items || []).map((item) => ({
-                ...item,
-                _patient: {
-                  id: p.id,
-                  full_name: p.full_name,
-                  patient_code: p.patient_code,
-                },
-              }))
-            } catch {
-              return []
-            }
-          })
-        ),
-      ])
-
-      setOverviews(Object.fromEntries(ovEntries))
-      const flattened = discLists.flat().sort((a, b) => {
-        if (a.status === 'open' && b.status !== 'open') return -1
-        if (a.status !== 'open' && b.status === 'open') return 1
-        return 0
-      })
-      setContradictions(flattened)
+      // If doctor entered a patient code (e.g. SYN-2026-001) or name, check /patients first
+      if (/^SYN-/i.test(token) || token.length < 18) {
+        const res = await apiRequest(`/patients?q=${encodeURIComponent(token)}`).catch(() => ({ items: [] }))
+        const match = (res.items || []).find(
+          (p) => (p.patient_code || '').toLowerCase() === token.toLowerCase()
+        ) || (res.items || [])[0]
+        if (match?.id) {
+          navigate(`/doctor/patients/${match.id}`)
+          return
+        }
+      }
+      // Otherwise open as a MedistoryID scan token
+      navigate(`/medistory-id/${encodeURIComponent(token)}`)
     } catch (err) {
-      setError(err.message)
+      toast.error(err.message || 'Could not open that MedistoryID.')
     } finally {
-      if (!silent) setLoading(false)
+      setLookingUp(false)
     }
   }
-
-  useEffect(() => {
-    loadData()
-  }, [profile?.verification_status, profile?.role])
-
-  const handleVerifyContradiction = async (id, status) => {
-    setBusyId(id)
-    try {
-      await apiRequest(`/discrepancies/${id}`, {
-        method: 'PATCH',
-        body: { status, resolution_note: status === 'open' ? null : (notes[id] || null) },
-      })
-      toast.success(
-        status === 'resolved'
-          ? 'Contradiction verified & dashboard updated.'
-          : status === 'reviewed'
-            ? 'Contradiction marked reviewed & dashboard updated.'
-            : 'Contradiction reopened.'
-      )
-      await loadData(true)
-    } catch (err) {
-      toast.error(err.message)
-    } finally {
-      setBusyId('')
-    }
-  }
-
-  const totalDocs = Object.values(overviews).reduce((acc, ov) => acc + (ov?.counts?.documents || 0), 0)
-  const totalFacts = Object.values(overviews).reduce((acc, ov) => acc + (ov?.counts?.facts || 0), 0)
-  const totalVerify = Object.values(overviews).reduce((acc, ov) => acc + (ov?.counts?.unverified_facts || 0), 0)
-  const totalDiscrepancies = Object.values(overviews).reduce((acc, ov) => acc + (ov?.counts?.open_discrepancies || 0), 0)
-  const totalResolvedDiscrepancies = Object.values(overviews).reduce(
-    (acc, ov) => acc + (ov?.counts?.resolved_discrepancies || 0),
-    0
-  )
-  const verifiedFactsCount = Math.max(0, totalFacts - totalVerify)
-  const totalReviewable = totalFacts + totalDiscrepancies + totalResolvedDiscrepancies
-  const totalCompleted = verifiedFactsCount + totalResolvedDiscrepancies
-  const verifiedPct = totalReviewable > 0 ? (totalCompleted / totalReviewable) * 100 : 100
-
-  const openContradictions = contradictions.filter((c) => c.status === 'open')
-  const verifiedContradictions = contradictions.filter((c) => c.status !== 'open')
-  const visibleContradictions =
-    filter === 'open'
-      ? openContradictions
-      : filter === 'verified'
-        ? verifiedContradictions
-        : contradictions
 
   return (
     <AppShell
-      title={`Good day, ${profile?.full_name || 'Clinician'}`}
-      subtitle={profile?.specialty ? `${profile.specialty} · Consented clinical workspace` : 'Clinician Workspace'}
+      title={`Welcome, ${profile?.full_name || 'Doctor'}`}
+      subtitle="Scan a patient's MedistoryID QR or enter their ID to open their full clinical history"
       navItems={DOCTOR_NAV}
     >
-      {verificationNotice ? (
-        <EmptyState
-          icon={Users}
-          title={verificationNotice.title}
-          description={verificationNotice.message}
-        />
-      ) : loading ? (
-        <LoadingSkeleton rows={4} />
-      ) : error ? (
-        <ErrorState message={error} onRetry={loadData} />
-      ) : (
-        <div className="space-y-6">
-          <section className="grid gap-5 lg:grid-cols-12">
-            <div className="lg:col-span-5 daylight-card relative overflow-hidden p-6 flex items-center justify-between gap-4">
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 space-y-1">
-                <h2 className="font-display text-xl font-bold text-primary-navy">
-                  Record Clarity
-                </h2>
-                <p className="text-xs text-muted-slate">
-                  <NumberOdometer value={verifiedFactsCount} /> of <NumberOdometer value={totalFacts} /> facts verified
-                </p>
-                <p className="text-xs text-muted-slate">
-                  <NumberOdometer value={totalResolvedDiscrepancies} /> of <NumberOdometer value={totalDiscrepancies + totalResolvedDiscrepancies} /> contradictions verified
-                </p>
-              </div>
-              <div className="relative z-10">
-                <BalanceRing
-                  percent={verifiedPct}
-                  label="Verified"
-                  caption={`${totalVerify + totalDiscrepancies} pending`}
-                />
-              </div>
+      <div className="mx-auto max-w-2xl py-4 sm:py-8 space-y-6">
+        <section
+          aria-label="Scan Patient MedistoryID"
+          data-testid="doctor-qr-hub"
+          className="daylight-card relative overflow-hidden p-7 sm:p-10 text-center space-y-6"
+        >
+          <DaylightWaveBackdrop variant="lavender" />
+
+          <div className="relative z-10 flex flex-col items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-pale-lavender px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-secondary-navy">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              MedistoryID Instant Access
+            </span>
+
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#1525A8] text-[#F6F2DF] shadow-[0_14px_30px_rgba(21,37,168,0.28)]">
+              <QrCode className="h-8 w-8" />
             </div>
 
-            <div className="lg:col-span-7 daylight-lavender-card relative overflow-hidden p-6 flex flex-col justify-between">
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 max-w-md space-y-1.5">
-                <h2 className="font-display text-2xl font-bold text-primary-navy leading-snug">
-                  Timelines, conflicts &amp; verified citations
-                </h2>
-                <p className="text-xs text-secondary-navy/85">
-                  Upload patient PDFs, scan MedistoryID QR, or verify patient contradictions below to update dashboard status.
-                </p>
-              </div>
-              <div className="relative z-10 mt-4 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
-                <Link to="/doctor/upload" className="btn-ios-primary col-span-2 sm:col-span-1 w-full sm:w-auto">
-                  <Upload className="h-4 w-4 shrink-0" />
-                  <span>Upload Patient Files</span>
-                </Link>
-                <button
-                  type="button"
-                  data-cursor="Scan"
-                  onClick={() => setScannerOpen(true)}
-                  className="btn-ios-secondary w-full sm:w-auto px-3 sm:px-5"
-                >
-                  <QrCode className="h-4 w-4 shrink-0" />
-                  <span>Scan MedistoryID</span>
-                </button>
-                <Link to="/doctor/patients" className="btn-ios-secondary w-full sm:w-auto px-3 sm:px-5">
-                  <span className="sm:hidden">Directory</span>
-                  <span className="hidden sm:inline">Open Patient Directory</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" />
-                </Link>
-              </div>
+            <div className="space-y-1.5 max-w-md">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-primary-navy">
+                Scan Patient&apos;s MedistoryID
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-slate leading-relaxed">
+                Use your camera, upload a QR image, or enter a patient&apos;s MedistoryID to inspect their timeline, affected 3D body parts, prescriptions, and blood reports.
+              </p>
             </div>
-          </section>
+          </div>
 
-          {/* 4 Clean Stat Pills */}
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="daylight-card relative overflow-hidden p-5 flex items-center gap-4">
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
-                <Users className="h-5 w-5" />
-              </div>
-              <div className="relative z-10">
-                <p className="text-xs text-muted-slate">Assigned Patients</p>
-                <p className="font-display text-2xl font-bold text-primary-navy">
-                  <NumberOdometer value={patients.length} />
-                </p>
-              </div>
-            </div>
-            <div className="daylight-card relative overflow-hidden p-5 flex items-center gap-4">
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
-                <FileText className="h-5 w-5" />
-              </div>
-              <div className="relative z-10">
-                <p className="text-xs text-muted-slate">Documents</p>
-                <p className="font-display text-2xl font-bold text-primary-navy">
-                  <NumberOdometer value={totalDocs} />
-                </p>
-              </div>
-            </div>
-            <div className="daylight-card relative overflow-hidden p-5 flex items-center gap-4">
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-soft-yellow/60 text-primary-navy">
-                <FolderKanban className="h-5 w-5" />
-              </div>
-              <div className="relative z-10">
-                <p className="text-xs text-muted-slate">Needs Verification</p>
-                <p className="font-display text-2xl font-bold text-primary-navy">
-                  <NumberOdometer value={totalVerify} />
-                </p>
-              </div>
-            </div>
-            <div className="daylight-card relative overflow-hidden p-5 flex items-center gap-4">
-              <DaylightWaveBackdrop variant="lavender" />
-              <div
-                className={`relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
-                  totalDiscrepancies > 0 ? 'bg-alert-red/12 text-alert-red' : 'bg-sage/25 text-success-green'
-                }`}
-              >
-                {totalDiscrepancies > 0 ? (
-                  <AlertCircle className="h-5 w-5" />
-                ) : (
-                  <CheckCircle2 className="h-5 w-5" />
-                )}
-              </div>
-              <div className="relative z-10">
-                <p className="text-xs text-muted-slate">Discrepancy Alerts</p>
-                <div className="flex items-baseline gap-2">
-                  <p className="font-display text-2xl font-bold text-primary-navy">
-                    <NumberOdometer value={totalDiscrepancies} />
-                  </p>
-                  <span className="text-[11px] font-semibold text-success-green">
-                    <NumberOdometer value={totalResolvedDiscrepancies} /> verified
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
+          <div className="relative z-10 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              data-testid="doctor-scan-qr-btn"
+              className="btn-ios-primary px-7 py-3.5 min-h-[48px] text-sm shadow-[0_12px_28px_rgba(21,37,168,0.26)]"
+            >
+              <QrCode className="h-4.5 w-4.5" />
+              Scan Patient&apos;s MedistoryID QR
+            </button>
+          </div>
 
-          {/* Direct Dashboard Contradiction Verification Queue */}
-          <section className="space-y-4">
-            <div className="daylight-card p-5 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold text-primary-navy">
-                  Patient Contradictions &amp; Verification
-                </h2>
-                <p className="text-xs text-muted-slate mt-0.5">
-                  Verify contradictions directly here — dashboard counts and the patient’s stored summary update immediately.
-                </p>
-              </div>
-              <SlidingToggle
-                variant="cream"
-                size="sm"
-                ariaLabel="Filter contradictions"
-                value={filter}
-                onChange={setFilter}
-                className="w-full sm:w-auto"
-                options={[
-                  { id: 'all', label: 'All', badge: contradictions.length, cursorLabel: 'Filter' },
-                  { id: 'open', label: 'Open', badge: openContradictions.length, badgeAlert: openContradictions.length > 0, cursorLabel: 'Filter' },
-                  { id: 'verified', label: 'Verified', badge: verifiedContradictions.length, cursorLabel: 'Filter' },
-                ]}
+          <div className="relative z-10 flex items-center gap-3 pt-1">
+            <div className="h-px flex-1 bg-warm-border" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-slate">
+              or enter MedistoryID / token directly
+            </span>
+            <div className="h-px flex-1 bg-warm-border" />
+          </div>
+
+          <form onSubmit={handleManualOpen} className="relative z-10 flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-slate" />
+              <input
+                type="text"
+                value={idInput}
+                onChange={(e) => setIdInput(e.target.value)}
+                placeholder="Enter MedistoryID token, QR URL, or code (e.g. SYN-...)"
+                aria-label="MedistoryID or patient code"
+                className="w-full rounded-xl border border-[#DCD5B9] bg-[#FFFDF5] pl-10 pr-4 py-3 text-sm text-ink placeholder:text-muted-slate/70 focus:border-[#1525A8] focus:outline-none"
               />
             </div>
+            <button
+              type="submit"
+              disabled={lookingUp}
+              className="btn-ios-secondary px-5 py-3 min-h-[46px] text-sm whitespace-nowrap"
+            >
+              {lookingUp ? 'Opening...' : 'Open Patient Record'}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
 
-            {visibleContradictions.length === 0 ? (
-              <EmptyState
-                icon={CheckCircle2}
-                title={
-                  contradictions.length === 0
-                    ? 'No patient contradictions detected'
-                    : filter === 'open'
-                      ? 'All contradictions verified'
-                      : 'No verified contradictions yet'
-                }
-                description={
-                  contradictions.length === 0
-                    ? 'Assigned patients currently have no conflicting medications, allergies, or same-day labs.'
-                    : 'Use Verify Contradiction on open alerts to mark them verified and update dashboard status.'
-                }
-              />
-            ) : (
-              <div className="space-y-4">
-                {visibleContradictions.map((item) => (
-                  <ContradictionCard
-                    key={item.id}
-                    item={item}
-                    patientBadge={item._patient}
-                    note={notes[item.id] || ''}
-                    onNoteChange={(val) => setNotes({ ...notes, [item.id]: val })}
-                    onAction={handleVerifyContradiction}
-                    busy={busyId === item.id}
-                    onOpenDocument={(docId, page, bbox, quoteText) =>
-                      setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
-                    }
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
+          <div className="relative z-10 pt-2">
+            <Link
+              to="/doctor/history"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1525A8] hover:underline"
+            >
+              <Clock className="h-3.5 w-3.5" />
+              View Recently Viewed Patients
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
+      </div>
+
       {scannerOpen && <QRScannerModal onClose={() => setScannerOpen(false)} />}
-      {viewer && (
-        <DocumentViewerModal
-          documentId={viewer.documentId}
-          initialPage={viewer.page}
-          bbox={viewer.bbox}
-          quoteText={viewer.quoteText}
-          onClose={() => setViewer(null)}
-        />
-      )}
     </AppShell>
   )
 }
