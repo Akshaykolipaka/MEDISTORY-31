@@ -130,9 +130,26 @@ def list_accessible_patients(user: AuthenticatedUser = Depends(get_current_user)
             .order("created_at", desc=True)
             .execute()
         )
+        document_counts: dict[str, int] = {pid: 0 for pid in valid_ids}
+        try:
+            docs_resp = (
+                sb.table("medical_documents")
+                .select("id, patient_id")
+                .in_("patient_id", valid_ids)
+                .execute()
+            )
+            for row in docs_resp.data or []:
+                pid = row.get("patient_id")
+                if pid in document_counts:
+                    document_counts[pid] += 1
+        except Exception:
+            document_counts = {}
+
         items = []
         for p in patients_resp.data or []:
             p["access"] = access_by_pid.get(p["id"])
+            if p["id"] in document_counts:
+                p["document_count"] = document_counts[p["id"]]
             items.append(p)
         return {"items": items}
 

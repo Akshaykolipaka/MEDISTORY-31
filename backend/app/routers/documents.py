@@ -176,16 +176,26 @@ def list_patient_documents(
 ):
     _user, patient = ctx
     sb = get_supabase_admin()
-    resp = (
-        sb.table("medical_documents")
-        .select(
-            "id, patient_id, uploaded_by, filename, file_hash, doc_type, hospital_name, "
-            "document_date, page_count, processing_status, error_message, created_at"
-        )
-        .eq("patient_id", patient["id"])
-        .order("created_at", desc=True)
-        .execute()
+    base_fields = (
+        "id, patient_id, uploaded_by, filename, file_hash, doc_type, hospital_name, "
+        "document_date, page_count, processing_status, error_message, created_at"
     )
+    try:
+        resp = (
+            sb.table("medical_documents")
+            .select(f"{base_fields}, document_summary, diseases, affected_body_parts")
+            .eq("patient_id", patient["id"])
+            .order("created_at", desc=True)
+            .execute()
+        )
+    except Exception:
+        resp = (
+            sb.table("medical_documents")
+            .select(base_fields)
+            .eq("patient_id", patient["id"])
+            .order("created_at", desc=True)
+            .execute()
+        )
     return {"items": resp.data or []}
 
 

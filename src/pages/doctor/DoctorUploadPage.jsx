@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowRight,
@@ -21,6 +21,7 @@ import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { DoctorClinicalSuite } from '../../components/doctor/DoctorClinicalSuite'
+import { UploadReviewQueue } from '../../components/doctor/UploadReviewQueue'
 import { CheckmarkDraw } from '../../components/ui/CheckmarkDraw'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
@@ -30,7 +31,7 @@ import { doctorVerificationNotice } from '../../lib/doctorVerification'
 const PAGE_META = {
   upload: {
     title: 'Upload & Review',
-    subtitle: 'Upload scattered PDFs for any patient or walk-in case and get their full timeline, alerts & chatbot',
+    subtitle: 'Upload reports, follow Gemini 3.5 Flash extraction, and review findings for the selected patient',
   },
   timeline: {
     title: 'Patient Health History',
@@ -47,10 +48,15 @@ const PAGE_META = {
 }
 
 export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }) {
+  const isUploadReview = pageKey === 'upload'
+  const [searchParams] = useSearchParams()
+  const requestedPatientId = searchParams.get('patient') || ''
   const [patients, setPatients] = useState([])
   const [selectedPatientId, setSelectedPatientId] = useState('')
   const [overview, setOverview] = useState(null)
   const [docs, setDocs] = useState([])
+  const [facts, setFacts] = useState([])
+  const [discrepancies, setDiscrepancies] = useState([])
   const [loadingPatients, setLoadingPatients] = useState(true)
   const [loadingDocs, setLoadingDocs] = useState(false)
   const [error, setError] = useState('')
@@ -60,6 +66,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
   const [refreshToken, setRefreshToken] = useState(0)
   const [activeTab, setActiveTab] = useState(initialTab)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [dragging, setDragging] = useState(false)
 
   const [showNewPatient, setShowNewPatient] = useState(false)
   const [creatingPatient, setCreatingPatient] = useState(false)
@@ -93,8 +100,9 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
       const res = await apiRequest('/patients')
       const list = res.items || []
       setPatients(list)
-      if (preferredId && list.some((p) => p.id === preferredId)) {
-        setSelectedPatientId(preferredId)
+      const wanted = preferredId || requestedPatientId
+      if (wanted && list.some((p) => p.id === wanted)) {
+        setSelectedPatientId(wanted)
       } else if (!selectedPatientId && list.length > 0) {
         setSelectedPatientId(list[0].id)
       }
@@ -109,16 +117,25 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
     if (!pid) {
       setDocs([])
       setOverview(null)
+      setFacts([])
+      setDiscrepancies([])
       return
     }
     setLoadingDocs(true)
     try {
-      const [docRes, ovRes] = await Promise.all([
+      const requests = [
         apiRequest(`/patients/${pid}/documents`),
         apiRequest(`/patients/${pid}/overview`),
-      ])
+      ]
+      if (isUploadReview) {
+        requests.push(apiRequest(`/patients/${pid}/facts`))
+        requests.push(apiRequest(`/patients/${pid}/discrepancies`))
+      }
+      const [docRes, ovRes, factRes, discRes] = await Promise.all(requests)
       setDocs(docRes.items || [])
       setOverview(ovRes)
+      setFacts(factRes?.items || [])
+      setDiscrepancies(discRes?.items || [])
     } catch (err) {
       toast.error(err.message)
     } finally {
@@ -134,7 +151,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
     if (selectedPatientId) {
       loadPatientDocs(selectedPatientId)
     }
-  }, [selectedPatientId])
+  }, [selectedPatientId, isUploadReview])
 
   const handleCreateWalkin = async (e) => {
     e.preventDefault()
@@ -176,7 +193,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
     setUploading(true)
 
     for (const item of initial) {
-      updateQueueRow(item.id, { status: 'uploading', message: 'Uploading record...' })
+      updateQueueRow(item.id, { status: 'uploading', message: 'Uploading report...' })
       try {
         const formData = new FormData()
         formData.append('file', item.file)
@@ -186,7 +203,10 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
           isFormData: true,
         })
         const docId = uploaded.document.id
-        updateQueueRow(item.id, { status: 'extracting', message: 'Extracting clinical facts...' })
+        updateQueueRow(item.id, {
+          status: 'extracting',
+          message: 'Gemini 3.5 Flash is extracting clinical facts...',
+        })
 
         const procRes = await apiRequest(`/documents/${docId}/process`, { method: 'POST' })
         if (procRes.document?.processing_status === 'failed') {
@@ -198,7 +218,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
         } else {
           updateQueueRow(item.id, {
             status: 'done',
-            message: `Done (${procRes.facts_count} facts · summary updated)`,
+            message: `Extracted ${procRes.facts_count} facts · summary updated`,
           })
           toast.success(`Processed ${item.name} (${procRes.facts_count} facts) & updated stored dossier`)
         }
@@ -218,9 +238,17 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
     await processFileList(files)
   }
 
+  const handleDrop = async (e) => {
+    e.preventDefault()
+    setDragging(false)
+    if (uploading || !selectedPatientId) return
+    const files = Array.from(e.dataTransfer?.files || [])
+    await processFileList(files)
+  }
+
   const retryProcess = async (docId, confirmIdentity = false) => {
     try {
-      toast.info('Extracting clinical facts...')
+      toast.info('Gemini 3.5 Flash is extracting clinical facts...')
       const res = await apiRequest(
         `/documents/${docId}/process?confirm_identity=${confirmIdentity ? 'true' : 'false'}`,
         { method: 'POST' }
@@ -254,19 +282,19 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
 
   return (
     <AppShell title={meta.title} subtitle={meta.subtitle} navItems={DOCTOR_NAV}>
-      <div className="space-y-6">
-        {/* Top Lavender Hero Card: Select Patient OR Add Walk-in Patient + Upload PDFs */}
-        <section className="daylight-lavender-card relative overflow-hidden p-6 space-y-5">
+      <div className="space-y-6 min-w-0">
+        <section className="daylight-lavender-card relative overflow-hidden p-5 sm:p-6 space-y-5 min-w-0">
           <DaylightWaveBackdrop variant="lavender" />
 
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-            <div className="max-w-xl space-y-1">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 min-w-0">
+            <div className="max-w-xl space-y-1 min-w-0">
               <h2 className="font-display text-xl font-bold text-primary-navy">
-                Patient Record &amp; Medical PDF Upload
+                {isUploadReview ? 'Upload medical reports' : 'Patient Record & Medical PDF Upload'}
               </h2>
-              <p className="text-xs text-secondary-navy/90">
-                Upload PDFs for any patient or new walk-in case. Medistory extracts their timeline, clinical alerts,
-                brief, comparison diff, and AI chatbot right below.
+              <p className="text-xs text-secondary-navy/90 break-anywhere">
+                {isUploadReview
+                  ? 'Choose a patient or register a walk-in, then upload PDFs or capture photos. Gemini 3.5 Flash extracts findings for review below.'
+                  : 'Upload PDFs for any patient or new walk-in case. Medistory extracts their timeline, clinical alerts, brief, comparison diff, and AI chatbot right below.'}
               </p>
             </div>
 
@@ -283,7 +311,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
           {showNewPatient && (
             <form
               onSubmit={handleCreateWalkin}
-              className="relative z-10 rounded-[22px] bg-white/85 backdrop-blur-md p-5 shadow-card space-y-3"
+              className="relative z-10 rounded-[22px] bg-white/85 backdrop-blur-md p-5 shadow-card space-y-3 min-w-0"
             >
               <p className="text-xs font-bold uppercase tracking-wider text-secondary-navy">
                 Register Patient Record for File Upload
@@ -334,7 +362,7 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
             </form>
           )}
 
-          <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
+          <div className="relative z-10 flex flex-wrap items-end justify-between gap-4 min-w-0">
             <div className="flex-1 min-w-0 w-full sm:min-w-[240px] max-w-md">
               <label htmlFor="doc-upload-patient-select" className="block text-xs font-semibold text-primary-navy mb-1.5">
                 Active Patient Record
@@ -404,29 +432,58 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
                   data-cursor="View"
                   className="btn-ios-secondary col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[42px] px-4 text-xs sm:text-sm"
                 >
-                  <span className="sm:hidden">Full Chart</span>
-                  <span className="hidden sm:inline">Full Chart View</span>
+                  <span className="sm:hidden">Open Full Chart</span>
+                  <span className="hidden sm:inline">Open Full Chart</span>
                   <ArrowRight className="h-4 w-4 shrink-0" />
                 </Link>
               )}
             </div>
           </div>
 
+          {isUploadReview && (
+            <div
+              onDragEnter={(e) => {
+                e.preventDefault()
+                if (selectedPatientId && !uploading) setDragging(true)
+              }}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (selectedPatientId && !uploading) setDragging(true)
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault()
+                setDragging(false)
+              }}
+              onDrop={handleDrop}
+              className={`relative z-10 rounded-[18px] border border-dashed px-4 py-5 text-center min-w-0 ${
+                dragging
+                  ? 'border-[#1525A8] bg-white/80'
+                  : 'border-[#C9C1A4] bg-white/55'
+              } ${!selectedPatientId || uploading ? 'opacity-60' : ''}`}
+            >
+              <Upload className="mx-auto h-5 w-5 text-[#1525A8]" />
+              <p className="mt-2 text-sm font-semibold text-primary-navy">Drag and drop PDFs or report photos</p>
+              <p className="mt-1 text-xs text-muted-slate break-anywhere">
+                Files upload to the selected patient, then Gemini 3.5 Flash extracts clinical facts for review.
+              </p>
+            </div>
+          )}
+
           {uploadQueue.length > 0 && (
             <div className="relative z-10 space-y-2">
               {uploadQueue.map((q) => (
                 <div
                   key={q.id}
-                  className="flex items-center justify-between gap-2 min-w-0 rounded-ios bg-white/90 px-4 py-2.5 text-xs shadow-card"
+                  className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-ios bg-white/90 px-4 py-2.5 text-xs shadow-card"
                 >
                   <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
-                  <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold">
+                  <span className="inline-flex items-center gap-1.5 min-w-0 font-semibold">
                     {q.status === 'done' && <CheckmarkDraw size={16} tone="success" />}
-                    {q.status === 'failed' && <AlertCircle className="h-4 w-4 text-alert-red" />}
+                    {q.status === 'failed' && <AlertCircle className="h-4 w-4 text-alert-red shrink-0" />}
                     {(q.status === 'uploading' || q.status === 'extracting' || q.status === 'queued') && (
-                      <Clock className="h-4 w-4 text-lavender-accent animate-spin" />
+                      <Clock className="h-4 w-4 text-lavender-accent animate-spin shrink-0" />
                     )}
-                    <span>{q.message}</span>
+                    <span className="break-anywhere">{q.message}</span>
                   </span>
                 </div>
               ))}
@@ -444,9 +501,8 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
           />
         ) : (
           <>
-            {/* Quick Summary Counts */}
             {overview && (
-              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 min-w-0">
                 <div className="daylight-card p-5">
                   <p className="text-xs uppercase tracking-wider text-muted-slate">Uploaded PDFs</p>
                   <p className="mt-1 font-display text-2xl font-bold text-primary-navy">
@@ -460,132 +516,165 @@ export function DoctorUploadPage({ initialTab = 'timeline', pageKey = 'upload' }
                   </p>
                 </div>
                 <div className="daylight-card p-5">
-                  <p className="text-xs uppercase tracking-wider text-muted-slate">Discrepancy Alerts</p>
-                  <p className="mt-1 font-display text-2xl font-bold text-alert-red">
-                    <NumberOdometer value={overview.counts?.open_discrepancies ?? 0} />
+                  <p className="text-xs uppercase tracking-wider text-muted-slate">
+                    {isUploadReview ? 'Facts to review' : 'Discrepancy Alerts'}
+                  </p>
+                  <p className={`mt-1 font-display text-2xl font-bold ${isUploadReview ? 'text-primary-navy' : 'text-alert-red'}`}>
+                    <NumberOdometer
+                      value={
+                        isUploadReview
+                          ? overview.counts?.unverified_facts ?? 0
+                          : overview.counts?.open_discrepancies ?? 0
+                      }
+                    />
                   </p>
                 </div>
                 <div className="daylight-card p-5">
-                  <p className="text-xs uppercase tracking-wider text-muted-slate">Missing History</p>
-                  <p className="mt-1 font-display text-2xl font-bold text-primary-navy">
-                    <NumberOdometer value={overview.counts?.open_missing ?? 0} />
+                  <p className="text-xs uppercase tracking-wider text-muted-slate">
+                    {isUploadReview ? 'Discrepancy Alerts' : 'Missing History'}
+                  </p>
+                  <p className={`mt-1 font-display text-2xl font-bold ${isUploadReview ? 'text-alert-red' : 'text-primary-navy'}`}>
+                    <NumberOdometer
+                      value={
+                        isUploadReview
+                          ? overview.counts?.open_discrepancies ?? 0
+                          : overview.counts?.open_missing ?? 0
+                      }
+                    />
                   </p>
                 </div>
               </section>
             )}
 
-            {/* Complete Patient Feature Suite for Doctor (History, Chatbot, Alerts, Brief, Compare, Missing) */}
-            <DoctorClinicalSuite
-              patientId={selectedPatientId}
-              overview={overview}
-              documents={docs}
-              refreshToken={refreshToken}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-              onRequestUpload={() => fileInputRef.current?.click()}
-              onRequestCamera={() => setCameraOpen(true)}
-              onRefreshOverview={async () => {
-                try {
-                  const ovRes = await apiRequest(`/patients/${selectedPatientId}/overview`)
-                  setOverview(ovRes)
-                } catch {
-                  // Ignore silent overview refresh error
+            {isUploadReview ? (
+              <UploadReviewQueue
+                patientName={selectedPatient?.full_name}
+                documents={docs}
+                facts={facts}
+                discrepancies={discrepancies}
+                loading={loadingDocs}
+                onPreview={(docId, page, bbox, quoteText) =>
+                  setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
                 }
-              }}
-              onOpenDocument={(docId, page, bbox, quoteText) =>
-                setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
-              }
-            />
-
-            {/* Uploaded Documents List (matching Patient's MyDocumentsPage) */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h3 className="font-display text-base font-bold text-primary-navy">
-                  Uploaded Patient Reports (<NumberOdometer value={docs.length} />)
-                </h3>
-              </div>
-
-              {loadingDocs ? (
-                <LoadingSkeleton rows={3} />
-              ) : docs.length === 0 ? (
-                <EmptyState
-                  icon={FileText}
-                  title={`No reports uploaded yet for ${selectedPatient?.full_name || 'this patient'}`}
-                  description="Click Upload Medical PDF above to add discharge summaries, lab reports, or prescriptions."
-                  actionLabel="Upload Medical PDF"
-                  onAction={() => fileInputRef.current?.click()}
+                onRetryProcess={retryProcess}
+                onRefresh={async () => {
+                  await loadPatientDocs(selectedPatientId)
+                }}
+              />
+            ) : (
+              <>
+                <DoctorClinicalSuite
+                  patientId={selectedPatientId}
+                  overview={overview}
+                  documents={docs}
+                  refreshToken={refreshToken}
+                  activeTab={activeTab}
+                  onTabChange={setActiveTab}
+                  onRequestUpload={() => fileInputRef.current?.click()}
+                  onRequestCamera={() => setCameraOpen(true)}
+                  onRefreshOverview={async () => {
+                    try {
+                      const ovRes = await apiRequest(`/patients/${selectedPatientId}/overview`)
+                      setOverview(ovRes)
+                    } catch {
+                      // Ignore silent overview refresh error
+                    }
+                  }}
+                  onOpenDocument={(docId, page, bbox, quoteText) =>
+                    setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
+                  }
                 />
-              ) : (
-                <div className="daylight-card overflow-hidden">
-                  <div className="divide-y divide-soft-lavender/45">
-                    {docs.map((d) => (
-                      <div
-                        key={d.id}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
-                      >
-                        <div className="min-w-0 flex-1 overflow-hidden">
-                          <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <p className="font-semibold text-primary-navy filename-text">{d.filename}</p>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                                d.processing_status === 'done'
-                                  ? 'bg-success-green/15 text-success-green'
-                                  : d.processing_status === 'failed'
-                                    ? 'bg-alert-red/15 text-alert-red'
-                                    : 'bg-soft-lavender text-primary-navy'
+
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="font-display text-base font-bold text-primary-navy">
+                      Uploaded Patient Reports (<NumberOdometer value={docs.length} />)
+                    </h3>
+                  </div>
+
+                  {loadingDocs ? (
+                    <LoadingSkeleton rows={3} />
+                  ) : docs.length === 0 ? (
+                    <EmptyState
+                      icon={FileText}
+                      title={`No reports uploaded yet for ${selectedPatient?.full_name || 'this patient'}`}
+                      description="Click Upload Medical PDF above to add discharge summaries, lab reports, or prescriptions."
+                      actionLabel="Upload Medical PDF"
+                      onAction={() => fileInputRef.current?.click()}
+                    />
+                  ) : (
+                    <div className="daylight-card overflow-hidden">
+                      <div className="divide-y divide-soft-lavender/45">
+                        {docs.map((d) => (
+                          <div
+                            key={d.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
+                          >
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                <p className="font-semibold text-primary-navy filename-text">{d.filename}</p>
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                                    d.processing_status === 'done'
+                                      ? 'bg-success-green/15 text-success-green'
+                                      : d.processing_status === 'failed'
+                                        ? 'bg-alert-red/15 text-alert-red'
+                                        : 'bg-soft-lavender text-primary-navy'
+                                  }`}
+                                >
+                                  {d.processing_status === 'done' && <CheckmarkDraw size={12} tone="success" />}
+                                  {d.processing_status}
+                                </span>
+                              </div>
+                              <p className="text-xs text-muted-slate mt-0.5">
+                                {d.hospital_name || 'Clinician upload'} · {d.document_date || 'Date pending'} ·{' '}
+                                {d.page_count} pages
+                              </p>
+                              {d.error_message && <p className="text-xs text-alert-red mt-1">{d.error_message}</p>}
+                            </div>
+                            <div
+                              className={`w-full sm:w-auto ${
+                                d.processing_status !== 'done'
+                                  ? 'grid grid-cols-2 gap-2 sm:flex sm:items-center'
+                                  : 'flex sm:items-center'
                               }`}
                             >
-                              {d.processing_status === 'done' && <CheckmarkDraw size={12} tone="success" />}
-                              {d.processing_status}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-slate mt-0.5">
-                            {d.hospital_name || 'Clinician upload'} · {d.document_date || 'Date pending'} ·{' '}
-                            {d.page_count} pages
-                          </p>
-                          {d.error_message && <p className="text-xs text-alert-red mt-1">{d.error_message}</p>}
-                        </div>
-                        <div
-                          className={`w-full sm:w-auto ${
-                            d.processing_status !== 'done'
-                              ? 'grid grid-cols-2 gap-2 sm:flex sm:items-center'
-                              : 'flex sm:items-center'
-                          }`}
-                        >
-                          {d.processing_status !== 'done' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                retryProcess(d.id, d.error_message?.toLowerCase().includes('confirm_identity'))
-                              }
-                              className="btn-ios-soft w-full sm:w-auto px-3 sm:px-3.5 py-2 min-h-[40px] sm:min-h-[34px]"
-                            >
-                              <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                              {d.error_message?.toLowerCase().includes('confirm_identity') ? (
-                                <>
-                                  <span className="sm:hidden">Confirm &amp; Extract</span>
-                                  <span className="hidden sm:inline">Confirm Identity &amp; Extract</span>
-                                </>
-                              ) : (
-                                'Extract Facts'
+                              {d.processing_status !== 'done' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    retryProcess(d.id, d.error_message?.toLowerCase().includes('confirm_identity'))
+                                  }
+                                  className="btn-ios-soft w-full sm:w-auto px-3 sm:px-3.5 py-2 min-h-[40px] sm:min-h-[34px]"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                                  {d.error_message?.toLowerCase().includes('confirm_identity') ? (
+                                    <>
+                                      <span className="sm:hidden">Confirm &amp; Extract</span>
+                                      <span className="hidden sm:inline">Confirm Identity &amp; Extract</span>
+                                    </>
+                                  ) : (
+                                    'Extract Facts'
+                                  )}
+                                </button>
                               )}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setViewer({ documentId: d.id, page: 1, bbox: null, quoteText: '' })}
-                            className="btn-ios-primary w-full sm:w-auto px-4 py-2 min-h-[40px] sm:min-h-[36px] text-xs"
-                          >
-                            <Eye className="h-3.5 w-3.5 shrink-0" />
-                            View PDF
-                          </button>
-                        </div>
+                              <button
+                                type="button"
+                                onClick={() => setViewer({ documentId: d.id, page: 1, bbox: null, quoteText: '' })}
+                                className="btn-ios-primary w-full sm:w-auto px-4 py-2 min-h-[40px] sm:min-h-[36px] text-xs"
+                              >
+                                <Eye className="h-3.5 w-3.5 shrink-0" />
+                                View PDF
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </section>
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
           </>
         )}
       </div>

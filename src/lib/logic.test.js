@@ -86,6 +86,12 @@ import { csvSafeCell, escapeCsvField } from './csvExport.js'
 import { extractLatestVitals } from './extractVitals.js'
 import { buildTimelinePeriods, filterByPeriodAndRegion } from './timelineAnatomy.js'
 import { mergeDoctorHistory } from './doctorHistory.js'
+import {
+  consentStatusLabel,
+  discrepanciesForDocument,
+  documentReviewMeta,
+  factsForDocument,
+} from './uploadReview.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -824,4 +830,45 @@ test('mergeDoctorHistory merges backend patients and local views in chronologica
   assert.equal(merged.length, 2)
   assert.equal(merged[0].id, 'p1')
   assert.equal(merged[0].view_count, 3)
+})
+
+test('upload review helpers group facts, diseases, and discrepancies by document', () => {
+  const facts = [
+    {
+      id: 'f1',
+      document_id: 'd1',
+      category: 'diagnosis',
+      name: 'Type 2 diabetes',
+      affected_body_parts: ['pancreas'],
+      verification_status: 'unverified',
+    },
+    {
+      id: 'f2',
+      document_id: 'd2',
+      category: 'lab',
+      name: 'HbA1c',
+      affected_body_parts: ['blood'],
+      verification_status: 'verified',
+    },
+  ]
+  const discrepancies = [
+    { id: 'x1', fact_a: { document_id: 'd1' }, fact_b: { document_id: 'd2' } },
+    { id: 'x2', fact_a: { document_id: 'd2' }, fact_b: null },
+  ]
+  const meta = documentReviewMeta(
+    {
+      id: 'd1',
+      document_summary: 'Diabetes follow-up',
+      diseases: ['Type 2 diabetes', 'Hypertension'],
+      affected_body_parts: ['heart'],
+    },
+    facts
+  )
+
+  assert.equal(factsForDocument(facts, 'd1').length, 1)
+  assert.deepEqual(discrepanciesForDocument(discrepancies, 'd1').map((d) => d.id), ['x1'])
+  assert.deepEqual(meta.diseases, ['Type 2 diabetes', 'Hypertension'])
+  assert.deepEqual(meta.bodyParts, ['heart', 'pancreas'])
+  assert.equal(meta.unverifiedCount, 1)
+  assert.equal(consentStatusLabel({ status: 'active' }), 'Consent active')
 })

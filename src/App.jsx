@@ -148,7 +148,7 @@ export default function App() {
                     path="/doctor/history"
                     element={
                       <ProtectedRoute allowedRoles={['doctor']}>
-                        <DoctorUploadPage initialTab="timeline" pageKey="timeline" />
+                        <DoctorHistoryPage />
                       </ProtectedRoute>
                     }
                   />
