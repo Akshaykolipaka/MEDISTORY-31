@@ -72,6 +72,10 @@
     outline-offset: 2px;
   }
 
+  .odometer-digit::before {
+    content: attr(data-digit);
+  }
+
   button,
   [role='button'],
   a[class*='rounded'] {

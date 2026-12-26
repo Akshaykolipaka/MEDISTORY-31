@@ -284,3 +284,23 @@ export function matchFactsToRegionStrict(facts = [], keywords = []) {
     })
   })
 }
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Short tokens such as "uti" must match as whole words so "EEG (routine)"
+ * never lands in Kidneys & Renal. Longer clinical stems keep substring matching
+ * ("hypertens" → hypertension, "diabet" → diabetes).
+ */
+export function keywordMatchesHaystack(haystack, keyword) {
+  const hay = String(haystack || '').toLowerCase()
+  const kw = String(keyword || '').toLowerCase().trim()
+  if (!hay || !kw) return false
+  if (kw.length <= 3) {
+    const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(kw)}(?:[^a-z0-9]|$)`)
+    return re.test(hay)
+  }
+  return hay.includes(kw)
+}

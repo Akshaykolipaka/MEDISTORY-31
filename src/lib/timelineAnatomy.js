@@ -43,6 +43,8 @@ export const CLINICAL_BODY_REGIONS = [
       'stroke',
       'seizure',
       'epilepsy',
+      'eeg',
+      'electroencephal',
       'dizziness',
       'vertigo',
       'numbness',

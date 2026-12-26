@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ExternalLink, MessageSquare, Send, Sparkles } from 'lucide-react'
+import { AlertTriangle, ExternalLink, MessageSquare, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { apiRequest } from '../../lib/api'
 import { uniqueDocumentCitations } from '../../lib/citations'
 import { useToast } from '../../context/ToastContext'
@@ -39,12 +39,18 @@ export function ChatTab({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const lastAutoSentRef = useRef('')
+  const skipHistoryReloadRef = useRef(false)
   const toast = useToast()
 
   const loadHistory = async () => {
     setLoadingHistory(true)
     setError('')
     try {
+      if (skipHistoryReloadRef.current) {
+        setConversationId(null)
+        setMessages([])
+        return
+      }
       const res = await apiRequest(`${basePath}/chat/conversations`)
       const convs = res.conversations || []
       if (convs.length > 0) {
@@ -59,6 +65,14 @@ export function ChatTab({
     } finally {
       setLoadingHistory(false)
     }
+  }
+
+  const startNewChat = () => {
+    skipHistoryReloadRef.current = true
+    setConversationId(null)
+    setMessages([])
+    setQuestion('')
+    setError('')
   }
 
   useEffect(() => {
@@ -80,6 +94,7 @@ export function ChatTab({
         method: 'POST',
         body: { question: q, conversation_id: activeConv },
       })
+      skipHistoryReloadRef.current = false
       setConversationId(res.conversation_id)
       setMessages((prev) => [
         ...prev,
@@ -108,7 +123,8 @@ export function ChatTab({
 
   return (
     <div className="space-y-4 min-w-0 max-w-full">
-      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 space-y-3 min-w-0">
+      {messages.length === 0 && (
+      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 space-y-3 min-w-0" data-testid="chat-suggested-topics">
         <DaylightWaveBackdrop variant="lavender" />
         <div className="relative z-10 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-secondary-navy">
           <Sparkles className="h-4 w-4 text-[#1525A8]" />
@@ -128,8 +144,21 @@ export function ChatTab({
           ))}
         </div>
       </section>
+      )}
 
       <section className="daylight-card p-4 sm:p-6 space-y-5 min-w-0 overflow-hidden">
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={startNewChat}
+            disabled={sending || (messages.length === 0 && !conversationId)}
+            data-testid="chat-new-thread"
+            className="btn-ios-soft px-3 py-1.5 min-h-[36px] text-xs"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            New chat
+          </button>
+        </div>
         {loadingHistory ? (
           <LoadingSkeleton rows={3} />
         ) : error ? (

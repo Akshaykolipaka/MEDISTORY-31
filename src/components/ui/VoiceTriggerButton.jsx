@@ -157,9 +157,13 @@ export function VoiceTriggerButton({ className = '' }) {
         data-testid="voice-trigger-btn"
         data-voice-listening={isListening ? 'true' : 'false'}
         data-cursor="Voice"
-        aria-label={isOpen ? 'Collapse voice control' : 'Open voice navigation and search'}
+        aria-label="Open voice navigation and search"
         aria-expanded={isOpen}
-        className={`inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#CFC7AB] bg-[#FBF8EC] text-[#1525A8] shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_4px_12px_-6px_rgba(17,22,58,0.12)] hover:border-[#1525A8]/55 hover:bg-[#EFEAD5] active:scale-[0.96] disabled:opacity-45 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1525A8] ${CONTROL_MOTION}`}
+        aria-hidden={isOpen ? 'true' : undefined}
+        tabIndex={isOpen ? -1 : 0}
+        className={`inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#CFC7AB] bg-[#FBF8EC] text-[#1525A8] shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_4px_12px_-6px_rgba(17,22,58,0.12)] hover:border-[#1525A8]/55 hover:bg-[#EFEAD5] active:scale-[0.96] disabled:opacity-45 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1525A8] ${CONTROL_MOTION} ${
+          isOpen ? 'invisible pointer-events-none' : ''
+        }`}
       >
         <MedistoryInstrumentMark listening={isListening} reducedMotion={prefersReduced} />
       </button>

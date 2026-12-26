@@ -31,6 +31,10 @@ function displayLabName(key, fallback) {
   return labels[key] || fallback || key
 }
 
+export function isImagingLabFact(lab) {
+  return isImagingOrNonLabFinding(lab)
+}
+
 function isImagingOrNonLabFinding(lab) {
   const category = String(lab?.category || '').toLowerCase()
   if (['imaging', 'procedure', 'diagnosis', 'condition', 'medication', 'allergy', 'followup'].includes(category)) {

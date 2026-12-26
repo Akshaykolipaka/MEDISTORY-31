@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  CheckCircle2,
   Copy,
   Download,
   HeartPulse,
   Printer,
   QrCode,
   ShieldCheck,
-  Stethoscope,
 } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
+import { capSummaryList } from '../../lib/patientUi'
 import { useToast } from '../../context/ToastContext'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { MedistoryLogo } from '../../components/ui/MedistoryLogo'
@@ -20,7 +20,6 @@ import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 
 export function PassportQRPage() {
   const [card, setCard] = useState(null)
-  const [linkedDoctors, setLinkedDoctors] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const qrContainerRef = useRef(null)
@@ -32,7 +31,6 @@ export function PassportQRPage() {
     try {
       const res = await apiRequest('/me/medistory-id')
       setCard(res.medistory_id || res.passport)
-      setLinkedDoctors(res.linked_doctors || [])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -150,8 +148,7 @@ export function PassportQRPage() {
                 </div>
 
                 <p className="text-xs text-secondary-navy/90 leading-relaxed">
-                  Show this permanent QR code when visiting any doctor. Scanning links your medical reports,
-                  attention highlights, and AI weakness assistant directly into their consultation workspace.
+                  Show this permanent QR code when visiting a doctor so they can open your shared records.
                 </p>
               </div>
 
@@ -208,103 +205,78 @@ export function PassportQRPage() {
             </div>
           </section>
 
-          {/* Clinical Snapshot + Doctors Linked via MedistoryID */}
-          <div className="grid gap-6 lg:grid-cols-12">
-            <section className="lg:col-span-7 daylight-card p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold text-primary-navy flex items-center gap-2">
-                  <HeartPulse className="h-4 w-4 text-[#1525A8]" />
-                  Clinical Card Summary
-                </h3>
-                <span className="text-xs text-muted-slate">Updated: {card?.last_updated || 'N/A'}</span>
-              </div>
+          <section className="daylight-card p-6 space-y-4" data-testid="medistory-id-summary">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold text-primary-navy flex items-center gap-2">
+                <HeartPulse className="h-4 w-4 text-[#1525A8]" />
+                Clinical Card Summary
+              </h3>
+              <Link to="/patient/history" className="text-xs font-semibold text-[#1525A8] hover:underline">
+                View full history
+              </Link>
+            </div>
 
-              <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                <div className="rounded-[18px] bg-alert-red/10 p-4">
-                  <p className="font-semibold text-alert-red mb-1.5">Allergies</p>
-                  {card?.allergies?.length ? (
+            <div className="grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-[18px] bg-alert-red/10 p-4">
+                <p className="font-semibold text-alert-red mb-1.5">Allergies</p>
+                {(() => {
+                  const capped = capSummaryList(card?.allergies || [], 4)
+                  return capped.total ? (
                     <ul className="space-y-1">
-                      {card.allergies.map((a, i) => (
+                      {capped.visible.map((a, i) => (
                         <li key={i} className="text-alert-red font-semibold">
                           {a.name}
                         </li>
                       ))}
+                      {capped.hiddenCount > 0 && (
+                        <li className="text-muted-slate">+{capped.hiddenCount} more in history</li>
+                      )}
                     </ul>
                   ) : (
                     <p className="text-muted-slate">None documented</p>
-                  )}
-                </div>
-
-                <div className="rounded-[18px] bg-[#F4F3FC] p-4">
-                  <p className="font-semibold text-primary-navy mb-1.5">Emergency Contact</p>
-                  <p className="text-ink font-semibold">{card?.emergency_contact?.name || 'Not set'}</p>
-                  <p className="text-muted-slate">{card?.emergency_contact?.phone || '—'}</p>
-                </div>
-
-                <div className="rounded-[18px] bg-[#F4F3FC] p-4">
-                  <p className="font-semibold text-primary-navy mb-1.5">Documented Conditions</p>
-                  <ul className="space-y-1 text-ink">
-                    {(card?.documented_conditions || []).map((c, i) => (
-                      <li key={i}>{c.name}</li>
-                    ))}
-                    {!card?.documented_conditions?.length && <li className="text-muted-slate">None</li>}
-                  </ul>
-                </div>
-
-                <div className="rounded-[18px] bg-[#F4F3FC] p-4">
-                  <p className="font-semibold text-primary-navy mb-1.5">Latest Medications</p>
-                  <ul className="space-y-1 text-ink">
-                    {(card?.latest_documented_medications || []).map((m, i) => (
-                      <li key={i}>
-                        {m.name} {m.dosage || ''}
-                      </li>
-                    ))}
-                    {!card?.latest_documented_medications?.length && (
-                      <li className="text-muted-slate">None</li>
-                    )}
-                  </ul>
-                </div>
+                  )
+                })()}
               </div>
-            </section>
 
-            <section className="lg:col-span-5 daylight-card p-6 space-y-4">
-              <div className="flex items-center gap-2 text-primary-navy font-display font-bold text-base">
-                <Stethoscope className="h-4 w-4 text-[#1525A8]" />
-                Doctors Linked to Your MedistoryID
+              <div className="rounded-[18px] bg-[#F4F3FC] p-4">
+                <p className="font-semibold text-primary-navy mb-1.5">Key conditions</p>
+                {(() => {
+                  const capped = capSummaryList(card?.documented_conditions || [], 4)
+                  return (
+                    <ul className="space-y-1 text-ink">
+                      {capped.visible.map((c, i) => (
+                        <li key={i}>{c.name}</li>
+                      ))}
+                      {!capped.total && <li className="text-muted-slate">None</li>}
+                      {capped.hiddenCount > 0 && (
+                        <li className="text-muted-slate">+{capped.hiddenCount} more in history</li>
+                      )}
+                    </ul>
+                  )
+                })()}
               </div>
-              <p className="text-xs text-muted-slate">
-                Any doctor who scans your MedistoryID QR or receives direct access stays linked here until you revoke access in Doctor Access.
-              </p>
 
-              {linkedDoctors.length === 0 ? (
-                <p className="rounded-[18px] bg-[#F4F3FC] p-4 text-xs text-muted-slate">
-                  No doctors linked yet. Have your doctor scan your MedistoryID QR during your visit.
-                </p>
-              ) : (
-                <ul className="space-y-2.5 text-xs">
-                  {linkedDoctors.map((row) => (
-                    <li
-                      key={row.id}
-                      className="flex items-center justify-between gap-3 rounded-[18px] bg-[#F4F3FC] px-4 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-primary-navy truncate">
-                          {row.doctor?.full_name || 'Clinician'}
-                        </p>
-                        <p className="text-[11px] text-muted-slate truncate">
-                          {row.doctor?.specialty || row.doctor?.email || 'Verified Physician'}
-                        </p>
-                      </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sage/25 px-2.5 py-0.5 text-[11px] font-semibold text-success-green shrink-0">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Active
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </div>
+              <div className="rounded-[18px] bg-[#F4F3FC] p-4">
+                <p className="font-semibold text-primary-navy mb-1.5">Active medications</p>
+                {(() => {
+                  const capped = capSummaryList(card?.latest_documented_medications || [], 4)
+                  return (
+                    <ul className="space-y-1 text-ink">
+                      {capped.visible.map((m, i) => (
+                        <li key={i}>
+                          {m.name} {m.dosage || ''}
+                        </li>
+                      ))}
+                      {!capped.total && <li className="text-muted-slate">None</li>}
+                      {capped.hiddenCount > 0 && (
+                        <li className="text-muted-slate">+{capped.hiddenCount} more in history</li>
+                      )}
+                    </ul>
+                  )
+                })()}
+              </div>
+            </div>
+          </section>
         </div>
       )}
     </AppShell>

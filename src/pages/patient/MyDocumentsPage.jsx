@@ -1,12 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Camera, Clock, Download, Eye, FileText, RefreshCw, Sparkles, Upload } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  AlertCircle,
+  Camera,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
 import { processDocumentAndWait, shouldConfirmIdentity } from '../../lib/processDocument'
+import {
+  documentFilterOptions,
+  filterDocuments,
+  formatDocumentTitle,
+  formatPageCount,
+  formatProcessingStatus,
+  processedReportsLabel,
+} from '../../lib/patientUi'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
-import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { CameraCaptureModal } from '../../components/ui/CameraCaptureModal'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { CheckmarkDraw } from '../../components/ui/CheckmarkDraw'
@@ -30,8 +50,14 @@ export function MyDocumentsPage() {
   const [viewerDocId, setViewerDocId] = useState(null)
   const [cameraOpen, setCameraOpen] = useState(false)
   const [uploadMeta, setUploadMeta] = useState(EMPTY_UPLOAD_META)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
+  const [query, setQuery] = useState('')
+  const [yearFilter, setYearFilter] = useState('all')
+  const [hospitalFilter, setHospitalFilter] = useState('all')
   const fileInputRef = useRef(null)
   const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const loadDocs = async () => {
     setLoading(true)
@@ -82,12 +108,22 @@ export function MyDocumentsPage() {
     loadDocs()
   }, [])
 
+  useEffect(() => {
+    if (searchParams.get('upload') === '1') {
+      setUploadOpen(true)
+      const next = new URLSearchParams(searchParams)
+      next.delete('upload')
+      setSearchParams(next, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
+
   const updateQueueRow = (id, patch) => {
     setUploadQueue((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)))
   }
 
   const processFileList = async (files) => {
     if (!files.length) return
+    setUploadOpen(true)
 
     const initial = files.map((file, idx) => ({
       id: `${Date.now()}-${idx}`,
@@ -127,7 +163,7 @@ export function MyDocumentsPage() {
         } else {
           updateQueueRow(item.id, {
             status: 'done',
-            message: `Done (${procRes.facts_count} facts · summary updated)`,
+            message: `Processed (${procRes.facts_count} facts · summary updated)`,
           })
           toast.success(`Processed ${item.name} (${procRes.facts_count} facts) & updated your summary`)
         }
@@ -167,72 +203,91 @@ export function MyDocumentsPage() {
     }
   }
 
+  const filterOptions = useMemo(() => documentFilterOptions(docs), [docs])
+  const visibleDocs = useMemo(
+    () => filterDocuments(docs, { query, year: yearFilter, hospital: hospitalFilter }),
+    [docs, query, yearFilter, hospitalFilter]
+  )
+
   return (
     <AppShell
       title="My Medical Documents"
-      subtitle="Upload your medical PDFs and view your records"
+      subtitle="Your uploaded reports, ready to search and review"
       navItems={PATIENT_NAV}
+      headerActions={
+        <button
+          type="button"
+          onClick={() => setUploadOpen(true)}
+          className="btn-ios-primary px-2.5 sm:px-4 py-2 min-h-[40px] text-xs whitespace-nowrap"
+          data-testid="documents-upload-open"
+        >
+          <Upload className="h-4 w-4" />
+          <span className="hidden sm:inline">Upload Report</span>
+        </button>
+      }
     >
-      <div className="space-y-6">
-        <section className="daylight-lavender-card relative overflow-hidden p-6">
-          <DaylightWaveBackdrop variant="lavender" />
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-            <div className="max-w-xl">
-              <h2 className="font-display text-xl font-bold text-primary-navy">
-                Medical PDFs
-              </h2>
-              <p className="mt-1 text-xs text-secondary-navy/90">
-                Upload PDFs (up to 15 MB, 40 pages). Your files are stored privately.
-              </p>
-            </div>
-            <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/pdf,.pdf,image/*"
-                multiple
-                onChange={handleFileQueue}
-                disabled={uploading}
-                className="sr-only"
-                id="patient-pdf-upload"
-              />
-              <label
-                htmlFor="patient-pdf-upload"
-                data-cursor="Upload"
-                className={`btn-ios-primary w-full sm:w-auto min-h-[42px] px-4 cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}
-              >
-                <Upload className="h-4 w-4 shrink-0" />
-                {uploading ? 'Uploading...' : 'Upload PDF / File'}
-              </label>
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => setCameraOpen(true)}
-                data-cursor="Camera"
-                className="btn-ios-soft w-full sm:w-auto min-h-[42px] px-4 disabled:opacity-60"
-              >
-                <Camera className="h-4 w-4 shrink-0" />
-                Camera Capture
-              </button>
-            </div>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-primary-navy" data-testid="processed-report-count">
+              {processedReportsLabel(docs)}
+            </h2>
+            <p className="text-xs text-muted-slate">Search by hospital, year, or filename.</p>
           </div>
+        </div>
 
-          <div className="relative z-10 mt-4">
-            <UploadDescriptionFields
-              value={uploadMeta}
-              onChange={setUploadMeta}
-              disabled={uploading}
+        <div className="grid gap-2.5 sm:grid-cols-[1fr_140px_180px]">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#535775]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search documents"
+              aria-label="Search documents"
+              data-testid="documents-search"
+              className="w-full rounded-xl border border-[#D4CCB0] bg-[#FFFDF5] pl-9 pr-3 py-2.5 text-sm text-[#11163A] focus:border-[#1525A8] focus:outline-none focus:ring-2 focus:ring-[#1525A8]/15"
             />
-          </div>
+          </label>
+          <select
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            aria-label="Filter by year"
+            data-testid="documents-year-filter"
+            className="rounded-xl border border-[#D4CCB0] bg-[#FFFDF5] px-3 py-2.5 text-sm font-semibold text-[#11163A]"
+          >
+            <option value="all">All years</option>
+            {filterOptions.years.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
+          <select
+            value={hospitalFilter}
+            onChange={(e) => setHospitalFilter(e.target.value)}
+            aria-label="Filter by hospital"
+            data-testid="documents-hospital-filter"
+            className="rounded-xl border border-[#D4CCB0] bg-[#FFFDF5] px-3 py-2.5 text-sm font-semibold text-[#11163A]"
+          >
+            <option value="all">All hospitals</option>
+            {filterOptions.hospitals.map((hospital) => (
+              <option key={hospital} value={hospital}>
+                {hospital}
+              </option>
+            ))}
+            {filterOptions.hasPersonal && <option value="__personal__">Personal upload</option>}
+          </select>
+        </div>
 
-          {uploadQueue.length > 0 && (
-            <div className="relative z-10 mt-5 space-y-2">
-              {uploadQueue.map((q) => (
-                <div
-                  key={q.id}
-                  className="flex flex-col gap-2 min-w-0 overflow-hidden rounded-ios border border-[#C9C6F2] bg-white/90 px-4 py-2.5 text-xs shadow-card"
-                >
-                  <div className="flex items-center justify-between gap-2 min-w-0">
+        {uploadQueue.length > 0 && (
+          <div className="space-y-2">
+            {uploadQueue.map((q) => (
+              <div
+                key={q.id}
+                className="flex flex-col gap-2 min-w-0 overflow-hidden rounded-ios border border-[#C9C6F2] bg-white/90 px-4 py-2.5 text-xs shadow-card"
+              >
+                <div className="flex items-center justify-between gap-2 min-w-0">
                   <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
                   <span className={`inline-flex items-center gap-1.5 shrink-0 font-semibold ${q.status === 'failed' ? 'text-alert-red' : ''}`}>
                     {q.status === 'done' && <CheckmarkDraw size={16} tone="success" />}
@@ -240,15 +295,14 @@ export function MyDocumentsPage() {
                     {(q.status === 'uploading' || q.status === 'extracting' || q.status === 'queued') && (
                       <Clock className="h-4 w-4 text-lavender-accent animate-spin" />
                     )}
-                    <span className="capitalize">{q.status === 'failed' ? 'Failed' : q.message}</span>
+                    <span>{q.status === 'failed' ? 'Failed' : q.message}</span>
                   </span>
-                  </div>
-                  {q.status === 'failed' && q.message && <DocumentErrorBanner message={q.message} />}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
+                {q.status === 'failed' && q.message && <DocumentErrorBanner message={q.message} />}
+              </div>
+            ))}
+          </div>
+        )}
 
         {dossier?.detailed_text && (
           <section className="daylight-card p-5 space-y-3">
@@ -310,13 +364,19 @@ export function MyDocumentsPage() {
             icon={FileText}
             title="No documents uploaded yet"
             description="Upload your first medical PDF to store it securely and build your timeline."
-            actionLabel="Upload Medical PDF"
-            onAction={() => fileInputRef.current?.click()}
+            actionLabel="Upload Report"
+            onAction={() => setUploadOpen(true)}
+          />
+        ) : visibleDocs.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="No matching documents"
+            description="Try a different search, year, or hospital filter."
           />
         ) : (
           <div className="daylight-card overflow-hidden">
             <div className="divide-y divide-soft-lavender/45">
-              {docs.map((d) => (
+              {visibleDocs.map((d) => (
                 <div
                   key={d.id}
                   className="flex flex-col gap-2.5 overflow-hidden px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
@@ -324,9 +384,9 @@ export function MyDocumentsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
                   <div className="min-w-0 flex-1 basis-[14rem]">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <p className="font-semibold text-primary-navy filename-text">{d.filename}</p>
+                      <p className="font-semibold text-primary-navy">{formatDocumentTitle(d)}</p>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                           d.processing_status === 'done'
                             ? 'bg-success-green/15 text-success-green'
                             : d.processing_status === 'failed'
@@ -335,11 +395,11 @@ export function MyDocumentsPage() {
                         }`}
                       >
                         {d.processing_status === 'done' && <CheckmarkDraw size={12} tone="success" />}
-                        {d.processing_status}
+                        {formatProcessingStatus(d.processing_status)}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-slate mt-0.5">
-                      {d.hospital_name || 'Personal upload'} · {d.document_date || 'Date pending'} · {d.page_count} pages
+                    <p className="text-xs text-muted-slate mt-0.5" title={d.filename}>
+                      {d.filename || 'Uploaded file'} · {formatPageCount(d.page_count)}
                     </p>
                     {d.document_summary && (
                       <p className="text-xs text-[#141748]/85 mt-1 line-clamp-2">
@@ -400,6 +460,100 @@ export function MyDocumentsPage() {
           </div>
         )}
       </div>
+
+      {uploadOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" data-testid="upload-report-drawer">
+          <button
+            type="button"
+            className="absolute inset-0 bg-[#11163A]/35 backdrop-blur-sm"
+            aria-label="Close upload drawer"
+            onClick={() => !uploading && setUploadOpen(false)}
+          />
+          <div
+            className={`relative z-10 w-full sm:max-w-xl rounded-t-[24px] sm:rounded-[24px] border border-[#DCD5B9] bg-[#FFFDF5] p-5 sm:p-6 shadow-soft ${
+              dragActive ? 'ring-2 ring-[#1525A8]/40' : ''
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragActive(true)
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragActive(false)
+              const files = Array.from(e.dataTransfer?.files || [])
+              if (files.length) processFileList(files)
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-primary-navy">Upload Report</h2>
+                <p className="text-xs text-muted-slate mt-0.5">
+                  Drop a PDF or image here, or choose a file. Up to 15 MB, 40 pages.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !uploading && setUploadOpen(false)}
+                aria-label="Close upload drawer"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-slate hover:bg-[#EFEAD5]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div
+              className={`mt-4 rounded-2xl border border-dashed px-4 py-6 text-center ${
+                dragActive ? 'border-[#1525A8] bg-[#EEF2FF]/70' : 'border-[#D4CCB0] bg-[#FAF6E6]/80'
+              }`}
+            >
+              <Upload className="mx-auto h-5 w-5 text-[#1525A8]" />
+              <p className="mt-2 text-xs font-semibold text-primary-navy">Drag and drop your report</p>
+              <p className="text-[11px] text-muted-slate mt-0.5">PDF, PNG, or JPG</p>
+            </div>
+
+            <div className="mt-4">
+              <UploadDescriptionFields
+                value={uploadMeta}
+                onChange={setUploadMeta}
+                disabled={uploading}
+                compact
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,.pdf,image/*"
+                multiple
+                onChange={handleFileQueue}
+                disabled={uploading}
+                className="sr-only"
+                id="patient-pdf-upload"
+              />
+              <label
+                htmlFor="patient-pdf-upload"
+                data-cursor="Upload"
+                className={`btn-ios-primary w-full min-h-[42px] px-4 cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}
+              >
+                <Upload className="h-4 w-4 shrink-0" />
+                {uploading ? 'Uploading...' : 'Choose file'}
+              </label>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setCameraOpen(true)}
+                data-cursor="Camera"
+                className="btn-ios-soft w-full min-h-[42px] px-4 disabled:opacity-60"
+              >
+                <Camera className="h-4 w-4 shrink-0" />
+                Camera Capture
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {viewerDocId && (
         <DocumentViewerModal

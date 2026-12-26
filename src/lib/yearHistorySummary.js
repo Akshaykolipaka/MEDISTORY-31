@@ -3,8 +3,9 @@
 import { classifyFactContext } from './anatomyGating.js'
 import { matchFactsToRegionStrict } from './anatomyModel3D.js'
 import { recommendedLayerForRegion } from './anatomyHighlightMatcher.js'
-import { CLINICAL_BODY_REGIONS, normalizeIsoDate } from './timelineAnatomy.js'
+import { CLINICAL_BODY_REGIONS, formatShortDate, normalizeIsoDate } from './timelineAnatomy.js'
 import { documentAllowsClinicalFacts, filterFactsFromProcessedDocuments } from './clinicalScope.js'
+import { formatRecordSourceLabel } from './patientUi.js'
 
 const BODY_PART_ALIASES_TO_REGION = {
   heart: 'heart',
@@ -94,6 +95,54 @@ export function cleanDocumentTitle(doc) {
   const noExt = raw.replace(/\.(pdf|png|jpe?g|webp|tiff?|heic)$/i, '')
   const spaced = noExt.replace(/[_]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
   return spaced || raw
+}
+
+export function humanDocumentTitle(doc) {
+  if (!doc) return 'Medical report'
+  return formatRecordSourceLabel({
+    hospitalName:
+      doc.hospital_name ||
+      doc.clinic_name ||
+      doc.facility_name ||
+      extractFacilityFromFilename(doc.filename) ||
+      '',
+    date: resolveDocumentIsoDate(doc) || '',
+    filename: doc.filename || '',
+    title: doc.title || '',
+  })
+}
+
+const PROCEDURE_NAME_RE =
+  /\b(mri|ct(?:\s*scan)?|x-?ray|ultrasound|eeg|ecg|ekg|splint|immobilization|immobilisation|biopsy|surgery|procedure|scan)\b/i
+const INSTRUCTION_NAME_RE = /\b(advised|instruction|follow[- ]?up|rest the|keep elevated)\b/i
+
+export function classifyFindingKind(fact = {}) {
+  const cat = String(fact.category || fact.fact_type || '').toLowerCase()
+  const name = String(fact.name || fact.normalized_name || '')
+  if (['procedure', 'imaging', 'investigation', 'test'].includes(cat) || PROCEDURE_NAME_RE.test(name)) {
+    return 'procedure'
+  }
+  if (['instruction', 'advice', 'recommendation'].includes(cat) || INSTRUCTION_NAME_RE.test(name)) {
+    return 'instruction'
+  }
+  if (['medication', 'medicine', 'drug', 'prescription'].includes(cat)) return 'medication'
+  if (['lab', 'vital', 'observation'].includes(cat)) return 'lab'
+  return 'condition'
+}
+
+export function groupFindingsByKind(findings = []) {
+  const groups = {
+    conditions: [],
+    procedures: [],
+    related: [],
+  }
+  for (const finding of Array.isArray(findings) ? findings : []) {
+    const kind = finding.kind || classifyFindingKind(finding.fact || finding)
+    if (kind === 'procedure' || kind === 'instruction') groups.procedures.push(finding)
+    else if (kind === 'medication' || kind === 'lab') groups.related.push(finding)
+    else groups.conditions.push(finding)
+  }
+  return groups
 }
 
 export function formatBodyPartPill(raw) {
@@ -218,8 +267,9 @@ export function buildYearOptions({
     return options
   }
 
-  const topYear = Math.max(currentYear, earliestYear)
-  for (let yr = topYear; yr >= earliestYear; yr--) {
+  const yearsWithRecords = new Set([...docCountByYear.keys(), ...factCountByYear.keys()])
+  const orderedYears = [...yearsWithRecords].sort((a, b) => b - a)
+  for (const yr of orderedYears) {
     const dCount = docCountByYear.get(yr) || 0
     const fCount = factCountByYear.get(yr) || 0
     const countSuffix =
@@ -371,7 +421,7 @@ export function buildPrescriptionHighlightTarget({ doc, facts = [] } = {}) {
 
   return {
     documentId: doc.id,
-    label: cleanDocumentTitle(doc),
+    label: humanDocumentTitle(doc),
     facts: highlightFacts,
     regionIds,
     bodyPartLabels: [...pillSet],
@@ -425,6 +475,7 @@ export function extractAffectedBodyParts({ facts = [], documents = [] } = {}) {
         id: fact.id || `${region.id}-${findings.length}`,
         name,
         status,
+        kind: classifyFindingKind(fact),
         value: fact.value || fact.dosage || '',
         unit: fact.unit || '',
         date: resolveFactIsoDate(fact, docDateById),
@@ -442,7 +493,7 @@ export function extractAffectedBodyParts({ facts = [], documents = [] } = {}) {
       for (const doc of docMatches) {
         const label =
           (Array.isArray(doc.diseases) && doc.diseases[0]) ||
-          (doc.document_summary ? doc.document_summary.slice(0, 80) : cleanDocumentTitle(doc))
+          (doc.document_summary ? doc.document_summary.slice(0, 80) : humanDocumentTitle(doc))
         const key = label.toLowerCase()
         if (seenFindingKeys.has(key)) continue
         seenFindingKeys.add(key)
@@ -450,6 +501,7 @@ export function extractAffectedBodyParts({ facts = [], documents = [] } = {}) {
           id: `doc-${doc.id}-${region.id}`,
           name: label,
           status: 'documented',
+          kind: classifyFindingKind({ name: label, category: 'condition' }),
           value: '',
           unit: '',
           date: resolveDocumentIsoDate(doc),
@@ -529,7 +581,16 @@ export function extractTabletsUsed({ facts = [], documents = [] } = {}) {
       frequency: String(fact.frequency || '').trim(),
       date,
       documentId: fact.document_id || null,
-      documentTitle: doc ? cleanDocumentTitle(doc) : null,
+      documentTitle: doc ? humanDocumentTitle(doc) : null,
+      sourceLabel: doc
+        ? formatRecordSourceLabel({
+            hospitalName: doc.hospital_name || doc.clinic_name || '',
+            date: date || resolveDocumentIsoDate(doc) || '',
+            filename: doc.filename || '',
+          })
+        : date
+          ? formatShortDate(date)
+          : 'Source report',
       pageNumber: fact.source_page || fact.page_number || 1,
       bbox: fact.bbox || null,
       sourceText: fact.source_text || fact.raw_text || '',
@@ -708,7 +769,7 @@ export function extractConsultedDoctors({ facts = [], documents = [] } = {}) {
   for (const doc of safeDocs) {
     if (!documentAllowsClinicalFacts(doc)) continue
     const docDate = resolveDocumentIsoDate(doc)
-    const docTitle = cleanDocumentTitle(doc)
+    const docTitle = humanDocumentTitle(doc)
     const directDoctor =
       doc.doctor_name || doc.clinician_name || doc.physician_name || doc.provider_name || null
     const directFacility =
@@ -754,7 +815,7 @@ export function extractConsultedDoctors({ facts = [], documents = [] } = {}) {
   for (const fact of validFacts) {
     const factDate = resolveFactIsoDate(fact, docDateById)
     const doc = fact.document_id ? docById.get(fact.document_id) : null
-    const docTitle = doc ? cleanDocumentTitle(doc) : null
+    const docTitle = doc ? humanDocumentTitle(doc) : null
     const directDoctor = fact.doctor_name || fact.clinician_name || fact.physician_name || null
     const factFacility =
       fact.hospital_name || fact.clinic_name || (doc && (doc.hospital_name || doc.clinic_name)) || null
@@ -796,8 +857,19 @@ export function extractConsultedDoctors({ facts = [], documents = [] } = {}) {
     }
   }
 
+  const collected = [...entries.values()]
+  const namedFacilities = new Set(
+    collected
+      .filter((entry) => entry.doctorName && entry.facilityName)
+      .map((entry) => entry.facilityName.toLowerCase())
+  )
+  const deduped = collected.filter((entry) => {
+    if (entry.doctorName || !entry.facilityName) return true
+    return !namedFacilities.has(entry.facilityName.toLowerCase())
+  })
+
   // Sort: named doctors first, then newest date first
-  return [...entries.values()].sort((a, b) => {
+  return deduped.sort((a, b) => {
     const aHasDoc = a.doctorName ? 1 : 0
     const bHasDoc = b.doctorName ? 1 : 0
     if (bHasDoc !== aHasDoc) return bHasDoc - aHasDoc
@@ -831,7 +903,8 @@ export function buildYearHistorySummary({
     return {
       doc,
       id: doc.id,
-      title: cleanDocumentTitle(doc),
+      title: humanDocumentTitle(doc),
+      filename: doc.filename || '',
       date: docDate,
       doctorName: primaryDoctor,
       facilityName: primaryFacility,
