@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, MessageSquare, Sparkles } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, MessageSquare } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
-import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { TimelineTab } from '../../components/doctor/TimelineTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync'
@@ -70,35 +69,46 @@ export function MyHistoryPage() {
       title="My History"
       subtitle="Chronological history with exact document dates, click-to-verify sources, and clinical attention highlights"
       navItems={PATIENT_NAV}
+      headerActions={
+        <Link
+          to="/patient/chat"
+          className="btn-ios-primary px-2.5 sm:px-4 py-2 min-h-[40px] text-xs whitespace-nowrap"
+          aria-label="Ask Medistory AI"
+        >
+          <MessageSquare className="h-4 w-4" />
+          <span className="hidden md:inline">Ask Medistory AI</span>
+        </Link>
+      }
     >
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState message={error} onRetry={loadRecord} />
       ) : patient && (
-        <div className="space-y-6 min-w-0">
-          <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 min-w-0">
-            <DaylightWaveBackdrop variant="lavender" />
-            <div className="relative z-10 flex items-start sm:items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-secondary-navy shadow-card">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-primary-navy">
-                  {openAlerts.length > 0
-                    ? `${openAlerts.length} clinical item${openAlerts.length === 1 ? '' : 's'} flagged for clinician review`
-                    : 'Unified 5-minute clinical timeline'}
-                </p>
-                <p className="text-xs text-secondary-navy/90">
-                  Every statement below links directly to its original PDF page and date. For clinician review, not a diagnosis.
-                </p>
-              </div>
-            </div>
-            <Link to="/patient/chat" className="relative z-10 btn-ios-primary w-full sm:w-auto px-4 py-2 min-h-[42px] text-xs">
-              <MessageSquare className="h-4 w-4" />
-              Ask Medistory AI
-            </Link>
-          </section>
+        <div className="space-y-5 min-w-0">
+          <div id="anatomy" className="scroll-mt-24">
+          <TimelineAnatomySync
+            patient={patient}
+            documents={documents}
+            facts={facts}
+            discrepancies={insights.discrepancies}
+            lockGenderToProfile={true}
+            onRequestUpload={() => navigate('/patient/documents')}
+            onRequestCamera={() => navigate('/patient/documents')}
+            onOpenDocument={(documentId, page, bbox, quoteText) =>
+              setViewer({ documentId, page, bbox, quoteText })
+            }
+          />
+          </div>
+
+          <TimelineTab
+            patientId={patient.id}
+            canEditFacts={false}
+            onOpenDocument={(documentId, page, bbox, quoteText) =>
+              setViewer({ documentId, page, bbox, quoteText })
+            }
+          />
+          <LabTrendChart labs={(facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')} />
 
           {openAlerts.length > 0 && (
             <section className="daylight-card p-4 sm:p-5 space-y-3 min-w-0">
@@ -159,30 +169,6 @@ export function MyHistoryPage() {
             </section>
           )}
 
-          <div id="anatomy" className="scroll-mt-24">
-          <TimelineAnatomySync
-            patient={patient}
-            documents={documents}
-            facts={facts}
-            discrepancies={insights.discrepancies}
-            lockGenderToProfile={true}
-            onRequestUpload={() => navigate('/patient/documents')}
-            onRequestCamera={() => navigate('/patient/documents')}
-            onOpenDocument={(documentId, page, bbox, quoteText) =>
-              setViewer({ documentId, page, bbox, quoteText })
-            }
-          />
-          </div>
-
-          <LabTrendChart labs={(facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')} />
-
-          <TimelineTab
-            patientId={patient.id}
-            canEditFacts={false}
-            onOpenDocument={(documentId, page, bbox, quoteText) =>
-              setViewer({ documentId, page, bbox, quoteText })
-            }
-          />
         </div>
       )}
 

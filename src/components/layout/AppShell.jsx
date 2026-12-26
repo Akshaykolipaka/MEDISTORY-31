@@ -9,7 +9,7 @@ import { ThemeToggleButton } from '../ui/ThemeToggleButton'
 import { AmbientLavenderWaves } from '../ui/DaylightAccents'
 import { doctorVerificationNotice } from '../../lib/doctorVerification'
 
-export function AppShell({ title, subtitle, navItems = [], children }) {
+export function AppShell({ title, subtitle, navItems = [], headerActions = null, children }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
@@ -133,6 +133,7 @@ export function AppShell({ title, subtitle, navItems = [], children }) {
                 {subtitle && <p className="text-xs sm:text-sm text-[#535775] line-clamp-2 sm:truncate mt-0.5">{subtitle}</p>}
               </div>
               <div className="ml-auto flex items-center gap-2 shrink-0">
+                {headerActions}
                 <VoiceTriggerButton />
                 <ThemeToggleButton />
               </div>

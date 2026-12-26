@@ -112,24 +112,40 @@ export function TimelineAnatomySync({
   const hasActiveFilter = periodActive || Boolean(activeRegionFilter)
 
   return (
-    <div className="space-y-5">
-      {/* Interactive Time-Travel Timeline Scrubber */}
+    <div className="space-y-4">
+      {/* Dark Studio 3D Anatomy Explorer FIRST, synced to selected period */}
+      <AnatomyExplorer
+        patient={patient}
+        facts={periodFacts}
+        discrepancies={discrepancies}
+        documents={documents}
+        processedCount={overallReadiness.processedCount}
+        onOpenDocument={onOpenDocument}
+        onRequestUpload={onRequestUpload}
+        onRequestCamera={onRequestCamera}
+        lockGenderToProfile={lockGenderToProfile}
+        selectedRegionId={activeRegionFilter}
+        onSelectRegionChange={handle3DRegionSelect}
+        periodLabel={periodActive ? periodLabel : null}
+      />
+
+      {/* Slim single-bar Timeline ↔ 3D Body Time-Travel date selector, directly under the 3D model */}
       <section
         aria-label="Interactive Medical Timeline Time-Travel"
         data-testid="timeline-time-travel"
-        className="daylight-card p-4 sm:p-5 space-y-3.5"
+        className="daylight-card px-3 py-2.5 sm:px-4 sm:py-3 space-y-2"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pale-lavender text-secondary-navy">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pale-lavender text-secondary-navy">
               <Clock className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="font-display text-sm sm:text-base font-bold text-primary-navy">
+              <h3 className="font-display text-xs sm:text-sm font-bold text-primary-navy">
                 Timeline ↔ 3D Body Time-Travel
               </h3>
-              <p className="text-[11px] text-muted-slate">
-                Scroll to any year, month or exact date to see affected body parts &amp; reports — or click any organ on the 3D model.
+              <p className="hidden sm:block text-[11px] text-muted-slate">
+                Pick a year, month or exact date to see affected body parts &amp; reports below — or click any organ on the 3D model.
               </p>
             </div>
           </div>
@@ -194,22 +210,6 @@ export function TimelineAnatomySync({
           </div>
         )}
       </section>
-
-      {/* Dark Studio 3D Anatomy Explorer synced to selected period */}
-      <AnatomyExplorer
-        patient={patient}
-        facts={periodFacts}
-        discrepancies={discrepancies}
-        documents={documents}
-        processedCount={overallReadiness.processedCount}
-        onOpenDocument={onOpenDocument}
-        onRequestUpload={onRequestUpload}
-        onRequestCamera={onRequestCamera}
-        lockGenderToProfile={lockGenderToProfile}
-        selectedRegionId={activeRegionFilter}
-        onSelectRegionChange={handle3DRegionSelect}
-        periodLabel={periodActive ? periodLabel : null}
-      />
 
       {/* What Happened in <Period> + Linked Prescriptions & Blood Reports */}
       {overallReadiness.ready && (

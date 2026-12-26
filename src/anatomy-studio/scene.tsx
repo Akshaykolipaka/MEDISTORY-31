@@ -732,16 +732,22 @@ export default function AnatomyScene(props: Props) {
     scene.add(beaconGroup);
     const beaconCoreGeo = new T.SphereGeometry(0.024, 20, 16);
     const beaconHaloGeo = new T.SphereGeometry(0.048, 20, 16);
+    // Camera-facing ring so a localized beacon stays readable on the "All" layer,
+    // where additive red glow blends into the surrounding red muscle.
+    const beaconRingGeo = new T.RingGeometry(0.058, 0.074, 40);
     const beaconPool: Array<{
       group: T.Group;
       core: T.Mesh;
       halo: T.Mesh;
+      ring: T.Mesh;
       coreMat: T.MeshBasicMaterial;
       haloMat: T.MeshBasicMaterial;
+      ringMat: T.MeshBasicMaterial;
     }> = [];
     const beaconBox = new T.Box3();
     const beaconCenter = new T.Vector3();
     const beaconSize = new T.Vector3();
+    const beaconRingWhite = new T.Color('#ffffff');
     function ensureBeaconSlot(slot: number) {
       while (beaconPool.length <= slot) {
         const coreMat = new T.MeshBasicMaterial({
@@ -766,12 +772,24 @@ export default function AnatomyScene(props: Props) {
         const halo = new T.Mesh(beaconHaloGeo, haloMat);
         core.renderOrder = 1000;
         halo.renderOrder = 999;
+        const ringMat = new T.MeshBasicMaterial({
+          color: 0xfff1f1,
+          transparent: true,
+          opacity: 0.9,
+          depthTest: false,
+          depthWrite: false,
+          side: T.DoubleSide,
+          toneMapped: false,
+        });
+        const ring = new T.Mesh(beaconRingGeo, ringMat);
+        ring.renderOrder = 1001;
         const g = new T.Group();
         g.add(halo);
         g.add(core);
+        g.add(ring);
         g.visible = false;
         beaconGroup.add(g);
-        beaconPool.push({ group: g, core, halo, coreMat, haloMat });
+        beaconPool.push({ group: g, core, halo, ring, coreMat, haloMat, ringMat });
       }
       return beaconPool[slot];
     }
@@ -2221,6 +2239,10 @@ export default function AnatomyScene(props: Props) {
           const haloScale = baseScale * (1.1 + 0.58 * pulsePhase);
           slot.core.scale.setScalar(coreScale);
           slot.halo.scale.setScalar(haloScale);
+          slot.ring.quaternion.copy(camera.quaternion);
+          slot.ring.scale.setScalar(baseScale * (0.95 + 0.3 * pulsePhase));
+          slot.ringMat.color.set(beacon.color).lerp(beaconRingWhite, 0.55);
+          slot.ringMat.opacity = 0.7 + 0.3 * pulsePhase;
           slot.coreMat.color.set(beacon.color);
           slot.haloMat.color.set(beacon.color);
           slot.coreMat.opacity = 0.58 + 0.30 * pulsePhase;
@@ -2272,9 +2294,11 @@ export default function AnatomyScene(props: Props) {
       guides.dispose();
       beaconCoreGeo.dispose();
       beaconHaloGeo.dispose();
+      beaconRingGeo.dispose();
       for (const slot of beaconPool) {
         slot.coreMat.dispose();
         slot.haloMat.dispose();
+        slot.ringMat.dispose();
       }
       scene.remove(beaconGroup);
       board.remove();
