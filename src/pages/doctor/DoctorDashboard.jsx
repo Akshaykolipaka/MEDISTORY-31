@@ -14,6 +14,7 @@ import { ContradictionCard } from '../../components/doctor/RadarTab'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
+import { doctorVerificationNotice } from '../../lib/doctorVerification'
 
 export function DoctorDashboard() {
   const { profile } = useAuth()
@@ -30,7 +31,17 @@ export function DoctorDashboard() {
   useOpenPatientScope(patients[0]?.id || null)
   const toast = useToast()
 
+  const verificationNotice = doctorVerificationNotice(profile)
+
   const loadData = async (silent = false) => {
+    if (verificationNotice) {
+      setPatients([])
+      setOverviews({})
+      setContradictions([])
+      setLoading(false)
+      setError('')
+      return
+    }
     if (!silent) setLoading(true)
     setError('')
     try {
@@ -85,7 +96,7 @@ export function DoctorDashboard() {
 
   useEffect(() => {
     loadData()
-  }, [])
+  }, [profile?.verification_status, profile?.role])
 
   const handleVerifyContradiction = async (id, status) => {
     setBusyId(id)
@@ -137,7 +148,13 @@ export function DoctorDashboard() {
       subtitle={profile?.specialty ? `${profile.specialty} · Consented clinical workspace` : 'Clinician Workspace'}
       navItems={DOCTOR_NAV}
     >
-      {loading ? (
+      {verificationNotice ? (
+        <EmptyState
+          icon={Users}
+          title={verificationNotice.title}
+          description={verificationNotice.message}
+        />
+      ) : loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState message={error} onRetry={loadData} />

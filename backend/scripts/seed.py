@@ -72,6 +72,7 @@ def _ensure_auth_user(email: str, full_name: str, role: str, specialty: str | No
             "email": email,
             "specialty": specialty,
             "is_active": True,
+            "verification_status": "verified",
         }
     ).execute()
     return uid

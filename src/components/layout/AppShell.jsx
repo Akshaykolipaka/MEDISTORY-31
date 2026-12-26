@@ -7,6 +7,7 @@ import { MedistoryLogo } from '../ui/MedistoryLogo'
 import { VoiceTriggerButton } from '../ui/VoiceTriggerButton'
 import { ThemeToggleButton } from '../ui/ThemeToggleButton'
 import { AmbientLavenderWaves } from '../ui/DaylightAccents'
+import { doctorVerificationNotice } from '../../lib/doctorVerification'
 
 export function AppShell({ title, subtitle, navItems = [], children }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -21,6 +22,8 @@ export function AppShell({ title, subtitle, navItems = [], children }) {
     await signOut()
     navigate('/login')
   }
+
+  const verificationNotice = doctorVerificationNotice(profile)
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between p-5">
@@ -138,6 +141,19 @@ export function AppShell({ title, subtitle, navItems = [], children }) {
 
           <main className="flex-1 px-4 sm:px-6 py-3 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
             <div key={location.pathname} ref={mainContentRef} className="mx-auto max-w-6xl route-panel-enter">
+              {verificationNotice && (
+                <div
+                  role="status"
+                  className={`mb-4 rounded-[18px] border px-4 py-3 ${
+                    verificationNotice.status === 'rejected'
+                      ? 'border-alert-red/30 bg-alert-red/10'
+                      : 'border-[#DCD5B9] bg-soft-yellow/50'
+                  }`}
+                >
+                  <p className="text-sm font-semibold text-primary-navy">{verificationNotice.title}</p>
+                  <p className="mt-1 text-xs sm:text-sm text-muted-slate">{verificationNotice.message}</p>
+                </div>
+              )}
               {children}
             </div>
           </main>

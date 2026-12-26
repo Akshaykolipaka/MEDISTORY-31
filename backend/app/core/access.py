@@ -5,6 +5,7 @@ from fastapi import Depends
 
 from app.core.auth import AuthenticatedUser, get_current_user, get_supabase_admin
 from app.core.security import AppError
+from app.core.verification import ensure_doctor_verified
 
 
 def validate_uuid(value: str, label: str = "id") -> str:
@@ -35,6 +36,7 @@ def verify_patient_access(patient_id: str, user: AuthenticatedUser) -> dict:
         return rows[0]
 
     if user.role == "doctor":
+        ensure_doctor_verified(user)
         access_resp = (
             sb.table("doctor_patient_access")
             .select("*")

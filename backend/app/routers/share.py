@@ -11,6 +11,7 @@ from app.core.auth import AuthenticatedUser, get_supabase_admin, require_role
 from app.core.config import get_settings
 from app.core.rate_limit import enforce_share_rate_limit
 from app.core.security import AppError
+from app.core.verification import ensure_doctor_verified
 
 router = APIRouter(tags=["passport-share"])
 
@@ -183,6 +184,7 @@ def doctor_scan_medistory_id(
     2. Saves/links the patient in this doctor's account (active doctor_patient_access) even for new doctors.
     3. Returns patient profile, all uploaded reports, weaknesses/discrepancies, and facts for immediate review + AI chat.
     """
+    ensure_doctor_verified(user)
     patient = verify_medistory_token(body.token_or_url)
     pid = patient["id"]
     sb = get_supabase_admin()

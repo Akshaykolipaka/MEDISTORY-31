@@ -168,6 +168,64 @@ export async function apiRequest(
   return payload
 }
 
+export async function apiDownload(path, filename) {
+  const headers = {}
+  const token = await resolveAccessToken(false, null)
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  const candidates = apiCandidates()
+  if (!candidates.length) {
+    throw new ApiError(
+      0,
+      'API_BASE_MISSING',
+      'VITE_API_BASE_URL is not set for this hosted build. Point it at the Render API and rebuild.'
+    )
+  }
+
+  let response = null
+  for (const base of candidates) {
+    const attemptHeaders = { ...headers }
+    if (base.includes('ngrok')) {
+      attemptHeaders['ngrok-skip-browser-warning'] = 'true'
+    }
+    try {
+      const res = await fetch(`${base}${path}`, { method: 'GET', headers: attemptHeaders })
+      response = res
+      activeApiBase = base
+      break
+    } catch {
+      response = null
+    }
+  }
+
+  if (!response) {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach Medistory backend.')
+  }
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    let code = 'API_ERROR'
+    try {
+      const payload = await response.json()
+      message = payload?.error?.message || message
+      code = payload?.error?.code || code
+    } catch {
+      // Keep the fallback message when the error body is not JSON.
+    }
+    throw new ApiError(response.status, code, message)
+  }
+
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
 async function authHeaders(json = true) {
   const headers = json ? { 'Content-Type': 'application/json' } : {}
   const token = await resolveAccessToken(false, null)

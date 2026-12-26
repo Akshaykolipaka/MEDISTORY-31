@@ -76,6 +76,12 @@ import {
   profileFromOnboard,
   shouldStartBackendWarmup,
 } from './backendWarmup.js'
+import {
+  doctorVerificationNotice,
+  isDoctorClinicallyBlocked,
+  normalizeDoctorVerificationStatus,
+} from './doctorVerification.js'
+import { csvSafeCell, escapeCsvField } from './csvExport.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -683,6 +689,7 @@ test('profileFromOnboard reuses the onboard payload as the session profile', () 
       full_name: 'Dr. Meera Nair',
       specialty: 'Internal Medicine',
       is_active: true,
+      verification_status: 'pending',
     }),
     {
       id: 'u1',
@@ -691,6 +698,30 @@ test('profileFromOnboard reuses the onboard payload as the session profile', () 
       full_name: 'Dr. Meera Nair',
       specialty: 'Internal Medicine',
       is_active: true,
+      verification_status: 'pending',
     }
   )
+})
+
+test('doctor verification notice blocks pending and rejected clinicians', () => {
+  assert.equal(normalizeDoctorVerificationStatus({ role: 'doctor' }), 'verified')
+  assert.equal(
+    normalizeDoctorVerificationStatus({ role: 'doctor', verification_status: 'pending' }),
+    'pending'
+  )
+  assert.equal(isDoctorClinicallyBlocked({ role: 'admin', verification_status: 'pending' }), false)
+  assert.equal(isDoctorClinicallyBlocked({ role: 'doctor', verification_status: 'pending' }), true)
+  const pending = doctorVerificationNotice({ role: 'doctor', verification_status: 'pending' })
+  assert.match(pending.message, /pending admin verification/i)
+  const rejected = doctorVerificationNotice({ role: 'doctor', verification_status: 'rejected' })
+  assert.match(rejected.title, /not approved/i)
+  assert.equal(doctorVerificationNotice({ role: 'doctor', verification_status: 'verified' }), null)
+})
+
+test('csv export escapes quotes and formula injection prefixes', () => {
+  assert.equal(csvSafeCell('=CMD()'), "'=CMD()")
+  assert.equal(csvSafeCell('+1+1'), "'+1+1")
+  assert.equal(csvSafeCell('@SUM(A1)'), "'@SUM(A1)")
+  assert.equal(escapeCsvField('Meera, Nair'), '"Meera, Nair"')
+  assert.equal(escapeCsvField('He said "hello"'), '"He said ""hello"""')
 })
