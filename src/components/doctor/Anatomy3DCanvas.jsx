@@ -1,9 +1,12 @@
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Sparkles, X } from 'lucide-react'
 import { prepareAtlas } from '../../anatomy-studio/discovery'
-import { defaultVisible } from '../../anatomy-studio/anatomy'
 import { initial } from '../../anatomy-studio/studio'
-import { computeAnatomyHighlights, regionForAtlasPart } from '../../lib/anatomyHighlightMatcher'
+import {
+  computeAnatomyHighlights,
+  countMappableFindings,
+  regionForAtlasPart,
+} from '../../lib/anatomyHighlightMatcher'
 
 // The exact Anatomy Studio renderer from MEDISTORY-PATIENT-BRIEF, vendored unchanged.
 // Loaded on demand so the studio code only downloads when the 3D view is shown.
@@ -90,7 +93,7 @@ const VIEW_FOR_PRESET = {
 // Clinical regions (AnatomyExplorer) -> atlas structures, by name.
 const REGION_MATCHERS = {
   heart: (p) =>
-    p.system === 'cardiac' && !/ventricle|foramen/i.test(p.name) ||
+    (p.system === 'cardiac' && !/ventricle|foramen/i.test(p.name)) ||
     /\bheart\b|cardiac|myocard|coronary/i.test(p.name),
   neuro: (p) => p.system === 'brain' || p.system === 'nervous',
   endocrine: (p) => /thyroid gland|parathyroid/i.test(p.name) || p.system === 'endocrine',
@@ -100,12 +103,6 @@ const REGION_MATCHERS = {
   lungs: (p) => /lung|bronch|trachea/i.test(p.name) || p.system === 'respiratory',
 }
 
-const STATUS_SEVERITY = {
-  documented: 'high',
-  medication: 'moderate',
-  lab: 'low',
-}
-
 function regionForPart(part) {
   // Most specific organs first so e.g. the thyroid gland is endocrine, not respiratory cartilage.
   for (const id of ['endocrine', 'renal', 'metabolic', 'heart', 'lungs', 'neuro', 'skeletal']) {
@@ -113,18 +110,6 @@ function regionForPart(part) {
     if (REGION_MATCHERS[id](part)) return id
   }
   return null
-}
-
-function useNightTheme() {
-  const read = () =>
-    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'night'
-  const [night, setNight] = useState(read)
-  useEffect(() => {
-    const observer = new MutationObserver(() => setNight(read()))
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => observer.disconnect()
-  }, [])
-  return night
 }
 
 class SceneErrorBoundary extends Component {
@@ -147,13 +132,15 @@ export function Anatomy3DCanvas({
   facts = [],
   regionContexts = {},
   selectedRegionId = 'heart',
+  highlightActive = false,
   activeSubstructure = null,
+  activeFinding = null,
   regionSelectionTick = 0,
   onSelectRegion = null,
   onHoverSubstructure = null,
+  onClearHighlight = null,
 }) {
   const sex = studioSex(gender)
-  const night = useNightTheme()
   const [preset, setPreset] = useState('reset')
   const [atlas, setAtlas] = useState(() => atlasCache.get(sex) || null)
   const [loadError, setLoadError] = useState('')
@@ -162,13 +149,10 @@ export function Anatomy3DCanvas({
   const [reloadKey, setReloadKey] = useState(0)
   const [view, setView] = useState({ view: 'three-quarter', reset: 0 })
   const [pickedIds, setPickedIds] = useState(null)
-  // Only highlight a clinical region on the model after the user picks one in the
-  // explorer, so the first view matches Anatomy Studio's untouched default look.
-  const [regionChosen, setRegionChosen] = useState(false)
-  const lastRegionRef = useRef(selectedRegionId)
+  const [showAllAffected, setShowAllAffected] = useState(false)
 
-  const callbacksRef = useRef({ onSelectRegion, onHoverSubstructure })
-  callbacksRef.current = { onSelectRegion, onHoverSubstructure }
+  const callbacksRef = useRef({ onSelectRegion, onHoverSubstructure, onClearHighlight })
+  callbacksRef.current = { onSelectRegion, onHoverSubstructure, onClearHighlight }
 
   useEffect(() => {
     let cancelled = false
@@ -193,23 +177,25 @@ export function Anatomy3DCanvas({
     }
   }, [sex, reloadKey])
 
-  // Reset the picked structure when the body changes.
+  // Reset picked structure when the body changes.
   useEffect(() => {
     setPickedIds(null)
   }, [sex])
 
+  // When user explicitly picks a region, finding, or substructure, clear direct 3D pick & showAllAffected.
   useEffect(() => {
-    if (lastRegionRef.current === selectedRegionId && regionSelectionTick === 0) return
-    lastRegionRef.current = selectedRegionId
-    setRegionChosen(true)
-    setPickedIds(null)
-  }, [selectedRegionId, regionSelectionTick])
+    if (regionSelectionTick > 0) {
+      setPickedIds(null)
+      setShowAllAffected(false)
+    }
+  }, [regionSelectionTick])
 
   useEffect(() => {
-    if (activeSubstructure) {
+    if (activeSubstructure || activeFinding) {
       setPickedIds(null)
+      setShowAllAffected(false)
     }
-  }, [activeSubstructure])
+  }, [activeSubstructure, activeFinding])
 
   const partsById = useMemo(() => {
     const map = new Map()
@@ -217,35 +203,51 @@ export function Anatomy3DCanvas({
     return map
   }, [atlas])
 
-  const regionParts = useMemo(() => {
-    const map = {}
-    if (!atlas) return map
-    for (const regionId of Object.keys(REGION_MATCHERS)) {
-      map[regionId] = atlas.parts.filter((p) => REGION_MATCHERS[regionId](p)).map((p) => p.id)
-    }
-    return map
-  }, [atlas])
+  const affectedCount = useMemo(() => {
+    if (!atlas) return 0
+    return countMappableFindings(facts, atlas.parts)
+  }, [atlas, facts])
 
-  // Real report findings + right-panel / substructure selection -> exact 3D mesh highlights & beacons.
+  // On-demand 3D mesh highlights ONLY (clean by default, zero bulky floating rings).
   const highlights = useMemo(() => {
-    if (!atlas) return { conditionHighlights: undefined, selectedPartIds: [], focusBeacons: [] }
+    if (!atlas) {
+      return {
+        conditionHighlights: undefined,
+        selectedPartIds: [],
+        dimOthers: false,
+        activeHighlightMeta: null,
+      }
+    }
     const computed = computeAnatomyHighlights({
       parts: atlas.parts,
       facts,
       regionContexts,
       selectedRegionId,
-      regionChosen,
+      regionChosen: Boolean(highlightActive),
       activeSubstructure,
+      activeFinding,
       pickedIds,
+      showAllAffected,
     })
     return {
       conditionHighlights: Object.keys(computed.conditionHighlights).length
         ? computed.conditionHighlights
         : undefined,
       selectedPartIds: computed.selectedPartIds,
-      focusBeacons: computed.focusBeacons,
+      dimOthers: computed.dimOthers,
+      activeHighlightMeta: computed.activeHighlightMeta,
     }
-  }, [atlas, facts, regionContexts, selectedRegionId, regionChosen, activeSubstructure, pickedIds])
+  }, [
+    atlas,
+    facts,
+    regionContexts,
+    selectedRegionId,
+    highlightActive,
+    activeSubstructure,
+    activeFinding,
+    pickedIds,
+    showAllAffected,
+  ])
 
   const state = useMemo(() => {
     const base = studioInitial(sex)
@@ -253,17 +255,19 @@ export function Anatomy3DCanvas({
       ...base,
       visible: visibleForLayer(sex, activeLayer),
       selected: highlights.selectedPartIds,
+      ghost: Boolean(highlights.dimOthers),
       view: view.view,
       reset: view.reset,
     }
-  }, [sex, activeLayer, highlights.selectedPartIds, view])
+  }, [sex, activeLayer, highlights.selectedPartIds, highlights.dimOthers, view])
 
-  const framing = useMemo(() => ({ left: 0, right: 0, top: 26, bottom: 48 }), [])
+  const framing = useMemo(() => ({ left: 0, right: 0, top: 26, bottom: 52 }), [])
 
   const handleSelect = (id) => {
     const part = partsById.get(id)
     if (!part) return
     const regionId = regionForAtlasPart(part) || regionForPart(part)
+    setShowAllAffected(false)
     setPickedIds([id])
     const sub = {
       id: part.id,
@@ -275,9 +279,29 @@ export function Anatomy3DCanvas({
     callbacksRef.current.onHoverSubstructure?.(sub)
   }
 
+  const clearAllHighlights = () => {
+    setPickedIds(null)
+    setShowAllAffected(false)
+    callbacksRef.current.onClearHighlight?.()
+  }
+
   const triggerPreset = (presetId) => {
     setPreset(presetId)
     setView((prev) => ({ view: VIEW_FOR_PRESET[presetId] || 'three-quarter', reset: prev.reset + 1 }))
+    if (presetId === 'reset') {
+      clearAllHighlights()
+    }
+  }
+
+  const toggleShowAllAffected = () => {
+    setShowAllAffected((prev) => {
+      const next = !prev
+      if (next) {
+        setPickedIds(null)
+        callbacksRef.current.onClearHighlight?.()
+      }
+      return next
+    })
   }
 
   const retry = () => {
@@ -289,24 +313,25 @@ export function Anatomy3DCanvas({
   const loading = !atlas && !loadError
   const errorText = loadError || sceneError
   const streaming = atlas && progress < 100
+  const caption = highlights.activeHighlightMeta
 
   return (
     <div
       data-testid="anatomy-3d-stage"
       data-anatomy-model="anatomy-studio"
       data-anatomy-sex={sex}
-      data-studio-backdrop="dark"
+      data-studio-backdrop="ivory"
       data-highlight-count={highlights.conditionHighlights ? Object.keys(highlights.conditionHighlights).length : 0}
       data-selected-count={highlights.selectedPartIds.length}
-      data-beacon-count={highlights.focusBeacons.length}
+      data-beacon-count={0}
       data-cursor="Drag 3D"
       style={{
-        backgroundColor: '#16191e',
+        backgroundColor: '#DDDCD4',
         backgroundImage:
-          'radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.06) 0%, rgba(15,18,23,0.45) 75%), radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px)',
+          'radial-gradient(ellipse at 50% 42%, #ECEAE2 0%, #DFDDD4 58%, #CFCDBE 100%), radial-gradient(rgba(30, 58, 138, 0.095) 1px, transparent 1px)',
         backgroundSize: '100% 100%, 22px 22px',
       }}
-      className="relative mx-auto w-full min-w-0 max-w-full h-[min(460px,78vw)] sm:h-[540px] rounded-2xl border border-[#2C3240] shadow-[0_22px_52px_rgba(12,15,24,0.34),inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden"
+      className="relative mx-auto w-full min-w-0 max-w-full h-[min(460px,78vw)] sm:h-[540px] rounded-2xl border border-[#D8D1BD] shadow-[0_14px_36px_rgba(21,37,168,0.08),inset_0_1px_0_rgba(255,255,255,0.75)] overflow-hidden"
     >
       <style>{ANATOMY_STUDIO_SCENE_CSS}</style>
 
@@ -323,9 +348,8 @@ export function Anatomy3DCanvas({
                 atlas={atlas}
                 state={state}
                 conditionHighlights={highlights.conditionHighlights}
-                focusBeacons={highlights.focusBeacons}
                 progressivePicking={true}
-                dark={true}
+                dark={false}
                 framing={framing}
                 onSelect={handleSelect}
                 onProgress={(percent) => setProgress(Math.round(percent))}
@@ -341,9 +365,37 @@ export function Anatomy3DCanvas({
           role="status"
           aria-live="polite"
           data-testid="anatomy-3d-loading"
-          className="pointer-events-none absolute top-2.5 right-2.5 z-10 rounded-lg border border-white/15 bg-[#101318]/85 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-semibold text-[#E8ECF5]"
+          className="pointer-events-none absolute top-2.5 right-2.5 z-10 rounded-lg border border-[#D8D1BD] bg-[#FCFBF6]/90 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono font-semibold text-[#1E3A8A] shadow-[0_4px_12px_rgba(17,22,58,0.06)]"
         >
           {loading ? 'Loading 3D anatomy…' : `Loading 3D anatomy · ${progress}%`}
+        </div>
+      )}
+
+      {/* Sleek non-overlapping active highlight caption badge (top-right) */}
+      {caption && !loading && !streaming && !errorText && (
+        <div
+          data-testid="anatomy-highlight-caption"
+          className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2 max-w-[calc(100%-170px)] rounded-xl border border-[#D8D1BD] bg-[#FCFBF6]/94 backdrop-blur-md pl-2.5 pr-1.5 py-1 text-[11px] font-semibold text-[#11163A] shadow-[0_6px_18px_rgba(17,22,58,0.09)]"
+        >
+          <span
+            className="h-2.5 w-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: caption.color }}
+            aria-hidden="true"
+          />
+          <span className="truncate">{caption.label}</span>
+          {caption.badge && (
+            <span className="hidden sm:inline text-[10px] font-medium text-[#535775] shrink-0">
+              · {caption.badge}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={clearAllHighlights}
+            aria-label="Clear 3D highlight"
+            className="ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[#535775] hover:bg-[#EFEAD5] hover:text-[#11163A] transition-colors"
+          >
+            <X className="h-3 w-3" />
+          </button>
         </div>
       )}
 
@@ -360,16 +412,16 @@ export function Anatomy3DCanvas({
       )}
 
       {/* Subtle top-left drag/zoom guidance */}
-      <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-lg border border-white/15 bg-[#101318]/80 backdrop-blur-md px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] font-mono font-semibold text-[#D6DCE8]">
+      <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-lg border border-[#D8D1BD] bg-[#FCFBF6]/88 backdrop-blur-md px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] font-mono font-semibold text-[#1E3A8A] shadow-[0_4px_12px_rgba(17,22,58,0.06)]">
         <span className="sm:hidden">Drag 360° · Zoom</span>
         <span className="hidden sm:inline">Drag 360° · Scroll to zoom</span>
       </div>
 
-      {/* Unified bottom control dock (Anterior / Posterior / Lateral / Reset) */}
+      {/* Unified bottom control dock (Anterior / Posterior / Lateral / Highlight affected / Reset) */}
       <div
         role="group"
         aria-label="3D anatomy camera views"
-        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 sm:gap-1 rounded-xl border border-white/15 bg-[#101318]/88 backdrop-blur-md p-1 shadow-[0_12px_28px_rgba(0,0,0,0.45)] max-w-[calc(100%-16px)]"
+        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 sm:gap-1 rounded-xl border border-[#D8D1BD] bg-[#FCFBF6]/92 backdrop-blur-md p-1 shadow-[0_10px_26px_rgba(17,22,58,0.12)] max-w-[calc(100%-16px)]"
       >
         {[
           { id: 'anterior', label: 'Anterior' },
@@ -386,20 +438,37 @@ export function Anatomy3DCanvas({
               onClick={() => triggerPreset(item.id)}
               className={`rounded-lg px-2 sm:px-3 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-[background-color,color] duration-200 ${
                 active
-                  ? 'bg-[#2541E8] text-white shadow-[0_4px_12px_rgba(37,65,232,0.4)]'
-                  : 'text-[#D8DEE9] hover:bg-white/10 hover:text-white'
+                  ? 'bg-[#1D4ED8] text-white shadow-[0_4px_12px_rgba(29,78,216,0.32)]'
+                  : 'text-[#1E3A8A] hover:bg-[#EFEAD5]/90 hover:text-[#1525A8]'
               }`}
             >
               {item.label}
             </button>
           )
         })}
+        {affectedCount > 0 && (
+          <button
+            type="button"
+            data-testid="toggle-highlight-affected"
+            aria-pressed={showAllAffected}
+            onClick={toggleShowAllAffected}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-[background-color,color,border-color] duration-200 ${
+              showAllAffected
+                ? 'bg-[#DC2626] text-white shadow-[0_4px_12px_rgba(220,38,38,0.28)]'
+                : 'border border-[#D8D1BD]/80 bg-[#F5F1E6]/80 text-[#1E3A8A] hover:bg-[#EFEAD5] hover:text-[#1525A8]'
+            }`}
+          >
+            <Sparkles className="h-3 w-3 shrink-0" />
+            <span className="hidden sm:inline">Highlight affected</span>
+            <span className="sm:hidden">Affected</span>
+          </button>
+        )}
         <button
           type="button"
           data-cursor="Reset"
           onClick={() => triggerPreset('reset')}
           aria-label="Reset 3D view"
-          className="inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold text-[#A9B4C7] hover:bg-white/10 hover:text-white whitespace-nowrap"
+          className="inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 min-h-[32px] text-[10.5px] sm:text-[11px] font-semibold text-[#535775] hover:bg-[#EFEAD5]/90 hover:text-[#1525A8] whitespace-nowrap transition-colors"
         >
           <RotateCcw className="h-3 w-3 shrink-0" />
           Reset
@@ -414,4 +483,3 @@ const ANATOMY_STUDIO_SCENE_CSS = `
 [data-testid="anatomy-3d-stage"] .scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:auto}
 [data-testid="anatomy-3d-stage"] .scene canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 `
-

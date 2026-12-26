@@ -1074,7 +1074,29 @@ const SAMPLE_ATLAS_PARTS = [
   { id: 'FIT:thyroid-male', system: 'endocrine', name: 'Thyroid gland' },
 ]
 
-test('anatomyHighlightMatcher: left leg knee injury highlights ONLY left knee/femur/tibia and NOT right side', () => {
+test('anatomyHighlightMatcher: clean by default — zero highlights or beacons until user requests one', () => {
+  const kneeFact = {
+    id: 'f-knee',
+    category: 'condition',
+    name: 'left leg knee injury',
+    source_text: 'Reported on upload: left leg knee injury',
+    affected_body_parts: ['skeletal'],
+    verification_status: 'verified',
+  }
+  const clean = computeAnatomyHighlights({
+    parts: SAMPLE_ATLAS_PARTS,
+    facts: [kneeFact],
+    selectedRegionId: 'skeletal',
+    regionChosen: false,
+  })
+  assert.deepEqual(clean.conditionHighlights, {})
+  assert.deepEqual(clean.selectedPartIds, [])
+  assert.deepEqual(clean.focusBeacons, [])
+  assert.equal(clean.dimOthers, false)
+  assert.equal(clean.activeHighlightMeta, null)
+})
+
+test('anatomyHighlightMatcher: left leg knee injury highlights ONLY left knee/femur/tibia on demand with zero floating beacons', () => {
   assert.equal(detectLaterality('left leg knee injury'), 'left')
   assert.equal(detectLaterality('Right knee pain'), 'right')
   assert.equal(detectLaterality('bilateral knee pain'), null)
@@ -1092,23 +1114,44 @@ test('anatomyHighlightMatcher: left leg knee injury highlights ONLY left knee/fe
   assert.equal(match.localized, true)
   assert.equal(match.targetKey, 'knee')
   assert.deepEqual(match.partIds.sort(), ['FJ3259', 'FJ3275', 'FJ3282'])
-  assert.deepEqual(match.beaconPartIds, ['FJ3275'])
 
-  const result = computeAnatomyHighlights({
+  // Clicking Skeleton body system highlights ONLY left knee/femur/tibia
+  const byRegion = computeAnatomyHighlights({
     parts: SAMPLE_ATLAS_PARTS,
     facts: [kneeFact],
     selectedRegionId: 'skeletal',
     regionChosen: true,
   })
-  assert.equal(result.conditionHighlights['FJ3275'], 'high')
-  assert.equal(result.conditionHighlights['FJ3259'], 'high')
-  assert.equal(result.conditionHighlights['FJ3282'], 'high')
-  assert.equal(result.conditionHighlights['FJ3381'], undefined)
-  assert.equal(result.conditionHighlights['FJ3365'], undefined)
-  assert.equal(result.conditionHighlights['FJ3387'], undefined)
-  assert.equal(result.focusBeacons.length, 1)
-  assert.deepEqual(result.focusBeacons[0].partIds, ['FJ3275'])
-  assert.equal(result.focusBeacons[0].color, '#EF4444')
+  assert.equal(byRegion.conditionHighlights['FJ3275'], 'high')
+  assert.equal(byRegion.conditionHighlights['FJ3259'], 'high')
+  assert.equal(byRegion.conditionHighlights['FJ3282'], 'high')
+  assert.equal(byRegion.conditionHighlights['FJ3381'], undefined)
+  assert.equal(byRegion.conditionHighlights['FJ3365'], undefined)
+  assert.equal(byRegion.conditionHighlights['FJ3387'], undefined)
+  assert.deepEqual(byRegion.focusBeacons, [])
+  assert.equal(byRegion.dimOthers, true)
+
+  // Clicking the specific finding card highlights ONLY that finding's meshes
+  const byFinding = computeAnatomyHighlights({
+    parts: SAMPLE_ATLAS_PARTS,
+    facts: [kneeFact],
+    activeFinding: kneeFact,
+  })
+  assert.deepEqual(byFinding.selectedPartIds.sort(), ['FJ3259', 'FJ3275', 'FJ3282'])
+  assert.equal(byFinding.conditionHighlights['FJ3275'], 'high')
+  assert.deepEqual(byFinding.focusBeacons, [])
+  assert.equal(byFinding.activeHighlightMeta?.label, 'left leg knee injury')
+  assert.equal(byFinding.activeHighlightMeta?.color, '#DC2626')
+
+  // Toggling optional "Highlight affected" ON highlights all affected findings cleanly (still zero beacons)
+  const allAffected = computeAnatomyHighlights({
+    parts: SAMPLE_ATLAS_PARTS,
+    facts: [kneeFact],
+    showAllAffected: true,
+  })
+  assert.equal(allAffected.conditionHighlights['FJ3275'], 'high')
+  assert.deepEqual(allAffected.focusBeacons, [])
+  assert.equal(allAffected.dimOthers, true)
 })
 
 test('anatomyHighlightMatcher: right-panel Body System clicks with 0 records highlight system meshes in selection', () => {

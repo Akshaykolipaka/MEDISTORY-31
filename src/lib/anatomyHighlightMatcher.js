@@ -2,10 +2,10 @@ import { classifyFactContext } from './anatomyGating.js'
 import { CLINICAL_BODY_REGIONS } from './timelineAnatomy.js'
 
 export const CLINICAL_HIGHLIGHT_COLORS = {
-  documented: '#EF4444',
-  medication: '#F59E0B',
-  lab: '#3B82F6',
-  selection: '#3B82F6',
+  documented: '#DC2626',
+  medication: '#D97706',
+  lab: '#1D4ED8',
+  selection: '#1D4ED8',
 }
 
 const STATUS_TO_SEVERITY = {
@@ -413,9 +413,40 @@ export function matchFindingToParts(fact, parts = []) {
   return { partIds: [], beaconPartIds: [], localized: false, targetKey: null, layer: null }
 }
 
+const STATUS_SHORT_LABEL = {
+  documented: 'Documented',
+  medication: 'Med-indicated',
+  lab: 'Lab finding',
+}
+
+const REGION_LABELS = Object.fromEntries(
+  CLINICAL_BODY_REGIONS.map((r) => [r.id, r.short || r.label || r.id])
+)
+
 /**
- * Compute exact 3D mesh highlights, active right-panel selection IDs, and
- * localized 3D pulse beacons for AnatomyScene.
+ * Count how many valid clinical facts map to at least one 3D atlas mesh.
+ */
+export function countMappableFindings(facts = [], parts = []) {
+  if (!Array.isArray(facts) || !Array.isArray(parts) || parts.length === 0) return 0
+  let count = 0
+  for (const fact of facts) {
+    if (!fact || fact.verification_status === 'rejected') continue
+    const kind = classifyFactContext(fact)
+    if (!STATUS_TO_SEVERITY[kind]) continue
+    if (matchFindingToParts(fact, parts).partIds.length > 0) count++
+  }
+  return count
+}
+
+/**
+ * Compute exact 3D mesh highlights on demand (clean by default, zero floating beacons).
+ *
+ * Highlights appear ONLY when the user explicitly requests one via:
+ *  - Clicking a specific finding card (activeFinding)
+ *  - Clicking or hovering a Substructure chip (activeSubstructure)
+ *  - Clicking a Body System card (regionChosen && selectedRegionId)
+ *  - Clicking directly on a 3D mesh (pickedIds)
+ *  - Toggling the optional "Highlight affected" control (showAllAffected)
  */
 export function computeAnatomyHighlights({
   parts = [],
@@ -424,10 +455,11 @@ export function computeAnatomyHighlights({
   selectedRegionId = null,
   regionChosen = false,
   activeSubstructure = null,
+  activeFinding = null,
   pickedIds = null,
+  showAllAffected = false,
 } = {}) {
   const conditionHighlights = {}
-  const beaconMap = new Map()
 
   const applySeverity = (id, severity) => {
     const prev = conditionHighlights[id]
@@ -436,68 +468,172 @@ export function computeAnatomyHighlights({
     }
   }
 
+  const hasPicked = Array.isArray(pickedIds) && pickedIds.length > 0
+  const hasExplicitRequest = Boolean(
+    hasPicked || activeFinding || activeSubstructure || (regionChosen && selectedRegionId) || showAllAffected
+  )
+
+  if (!hasExplicitRequest || !Array.isArray(parts) || parts.length === 0) {
+    return {
+      conditionHighlights: {},
+      selectedPartIds: [],
+      focusBeacons: [],
+      dimOthers: false,
+      activeHighlightMeta: null,
+    }
+  }
+
   const validFacts = Array.isArray(facts)
     ? facts.filter((f) => f && f.verification_status !== 'rejected')
     : []
 
-  let hasSpecificFactHighlights = false
+  let selectedPartIds = []
+  let activeHighlightMeta = null
 
-  for (const fact of validFacts) {
-    const kind = classifyFactContext(fact)
-    const severity = STATUS_TO_SEVERITY[kind]
-    if (!severity) continue
-
-    const match = matchFindingToParts(fact, parts)
-    if (match.partIds.length === 0) continue
-
-    hasSpecificFactHighlights = true
+  // 1. Direct 3D mesh click
+  if (hasPicked) {
+    selectedPartIds = [...pickedIds]
+    const firstPart = parts.find((p) => p.id === pickedIds[0])
+    const label = firstPart?.name
+      ? firstPart.name.charAt(0).toUpperCase() + firstPart.name.slice(1)
+      : 'Selected structure'
+    activeHighlightMeta = {
+      label,
+      badge: 'Selected',
+      severity: 'selection',
+      color: CLINICAL_HIGHLIGHT_COLORS.selection,
+    }
+  }
+  // 2. Specific finding card clicked on right panel
+  else if (activeFinding) {
+    const kind = classifyFactContext(activeFinding)
+    const severity = STATUS_TO_SEVERITY[kind] || 'high'
+    const match = matchFindingToParts(activeFinding, parts)
     for (const id of match.partIds) {
       applySeverity(id, severity)
     }
-
-    if (match.localized && match.beaconPartIds.length > 0) {
-      const beaconKey = `${match.targetKey || 'finding'}:${detectLaterality(buildFactText(fact)) || 'both'}`
-      const existing = beaconMap.get(beaconKey)
-      if (!existing || SEVERITY_RANK[severity] > SEVERITY_RANK[existing.severity]) {
-        beaconMap.set(beaconKey, {
-          id: beaconKey,
-          label: fact.name || fact.normalized_name || 'Clinical finding',
-          severity,
-          color: SEVERITY_COLOR[severity],
-          partIds: match.beaconPartIds,
-          pulse: severity === 'high',
-        })
+    selectedPartIds = [...match.partIds]
+    if (selectedPartIds.length > 0) {
+      activeHighlightMeta = {
+        label: activeFinding.name || activeFinding.normalized_name || 'Clinical finding',
+        badge: STATUS_SHORT_LABEL[kind] || 'Documented',
+        severity,
+        color: SEVERITY_COLOR[severity] || CLINICAL_HIGHLIGHT_COLORS.documented,
       }
     }
   }
-
-  // Fallback when caller only supplied regionContexts without facts
-  if (!hasSpecificFactHighlights && regionContexts) {
-    for (const [regionId, ctx] of Object.entries(regionContexts)) {
-      const severity = ctx && ctx.total ? STATUS_TO_SEVERITY[ctx.status] : null
-      if (!severity) continue
-      const matched = matchRegionToParts(regionId, parts)
-      for (const p of matched) applySeverity(p.id, severity)
+  // 3. Substructure chip clicked or hovered
+  else if (activeSubstructure) {
+    selectedPartIds = matchSubstructureToParts(activeSubstructure, parts).map((p) => p.id)
+    if (selectedPartIds.length > 0) {
+      activeHighlightMeta = {
+        label: activeSubstructure.label || 'Substructure',
+        badge: 'Substructure',
+        severity: 'selection',
+        color: CLINICAL_HIGHLIGHT_COLORS.selection,
+      }
     }
   }
-
-  // Determine active selected meshes for right-panel / direct 3D clicks
-  let selectedPartIds = []
-  if (Array.isArray(pickedIds) && pickedIds.length > 0) {
-    selectedPartIds = pickedIds
-  } else if (activeSubstructure) {
-    selectedPartIds = matchSubstructureToParts(activeSubstructure, parts).map((p) => p.id)
-  } else if (regionChosen && selectedRegionId) {
+  // 4. Body System card clicked on right panel
+  else if (regionChosen && selectedRegionId) {
     const regionPartIds = matchRegionToParts(selectedRegionId, parts).map((p) => p.id)
-    const affectedInRegion = regionPartIds.filter((id) => Boolean(conditionHighlights[id]))
-    // If this system already has specific localized clinical findings (e.g. left knee injury),
-    // focus the highlight on those affected parts instead of washing all healthy bones in blue.
-    selectedPartIds = affectedInRegion.length > 0 ? affectedInRegion : regionPartIds
+    const regionPartSet = new Set(regionPartIds)
+    let matchedCount = 0
+    let topSeverity = null
+
+    for (const fact of validFacts) {
+      const kind = classifyFactContext(fact)
+      const severity = STATUS_TO_SEVERITY[kind]
+      if (!severity) continue
+      const match = matchFindingToParts(fact, parts)
+      const overlapping = match.partIds.filter((id) => regionPartSet.has(id))
+      if (overlapping.length === 0) continue
+      matchedCount++
+      if (!topSeverity || SEVERITY_RANK[severity] > SEVERITY_RANK[topSeverity]) {
+        topSeverity = severity
+      }
+      for (const id of overlapping) {
+        applySeverity(id, severity)
+      }
+    }
+
+    const affectedInRegion = Object.keys(conditionHighlights)
+    if (affectedInRegion.length > 0) {
+      selectedPartIds = affectedInRegion
+      activeHighlightMeta = {
+        label: REGION_LABELS[selectedRegionId] || selectedRegionId,
+        badge: `${matchedCount} finding${matchedCount === 1 ? '' : 's'}`,
+        severity: topSeverity || 'high',
+        color: SEVERITY_COLOR[topSeverity || 'high'],
+      }
+    } else {
+      const ctx = regionContexts?.[selectedRegionId]
+      const fallbackSeverity = ctx && ctx.total ? STATUS_TO_SEVERITY[ctx.status] : null
+      if (fallbackSeverity) {
+        for (const id of regionPartIds) applySeverity(id, fallbackSeverity)
+      }
+      selectedPartIds = regionPartIds
+      if (selectedPartIds.length > 0) {
+        activeHighlightMeta = {
+          label: REGION_LABELS[selectedRegionId] || selectedRegionId,
+          badge: fallbackSeverity ? STATUS_SHORT_LABEL[ctx.status] || 'Mapped' : 'System view',
+          severity: fallbackSeverity || 'selection',
+          color: fallbackSeverity ? SEVERITY_COLOR[fallbackSeverity] : CLINICAL_HIGHLIGHT_COLORS.selection,
+        }
+      }
+    }
+  }
+  // 5. Optional "Highlight affected" toggle ON
+  else if (showAllAffected) {
+    let matchedFindings = 0
+    let topSeverity = null
+
+    for (const fact of validFacts) {
+      const kind = classifyFactContext(fact)
+      const severity = STATUS_TO_SEVERITY[kind]
+      if (!severity) continue
+      const match = matchFindingToParts(fact, parts)
+      if (match.partIds.length === 0) continue
+      matchedFindings++
+      if (!topSeverity || SEVERITY_RANK[severity] > SEVERITY_RANK[topSeverity]) {
+        topSeverity = severity
+      }
+      for (const id of match.partIds) {
+        applySeverity(id, severity)
+      }
+    }
+
+    if (matchedFindings === 0 && regionContexts) {
+      for (const [regionId, ctx] of Object.entries(regionContexts)) {
+        const severity = ctx && ctx.total ? STATUS_TO_SEVERITY[ctx.status] : null
+        if (!severity) continue
+        const matched = matchRegionToParts(regionId, parts)
+        if (matched.length > 0) {
+          matchedFindings += ctx.total || 1
+          if (!topSeverity || SEVERITY_RANK[severity] > SEVERITY_RANK[topSeverity]) {
+            topSeverity = severity
+          }
+          for (const p of matched) applySeverity(p.id, severity)
+        }
+      }
+    }
+
+    selectedPartIds = Object.keys(conditionHighlights)
+    if (selectedPartIds.length > 0) {
+      activeHighlightMeta = {
+        label: 'Affected areas',
+        badge: `${matchedFindings} finding${matchedFindings === 1 ? '' : 's'}`,
+        severity: topSeverity || 'high',
+        color: SEVERITY_COLOR[topSeverity || 'high'],
+      }
+    }
   }
 
   return {
     conditionHighlights,
     selectedPartIds,
-    focusBeacons: Array.from(beaconMap.values()),
+    focusBeacons: [],
+    dimOthers: selectedPartIds.length > 0 || Object.keys(conditionHighlights).length > 0,
+    activeHighlightMeta,
   }
 }

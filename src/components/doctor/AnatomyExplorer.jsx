@@ -116,6 +116,11 @@ export function AnatomyExplorer({
     onSelectRegionChange?.(nextRegionId)
   }
   const [activeSubstructure, setActiveSubstructure] = useState(null)
+  const [hoveredSubstructure, setHoveredSubstructure] = useState(null)
+  const [activeFinding, setActiveFinding] = useState(null)
+  // Clean by default: 3D highlights activate ONLY when the user clicks a body system,
+  // substructure, finding card, or the optional "Highlight affected" toggle.
+  const [regionHighlightActive, setRegionHighlightActive] = useState(false)
   const [regionSelectionTick, setRegionSelectionTick] = useState(0)
   // Substructure chips stay collapsed on the default "All" layer and open automatically
   // once a specific layer (Muscles / Nerves / Skeleton / Organs) is selected.
@@ -294,14 +299,24 @@ export function AnatomyExplorer({
             facts={verifiedFactsPool}
             regionContexts={regionContexts}
             selectedRegionId={selectedRegionId}
-            activeSubstructure={activeSubstructure}
+            highlightActive={regionHighlightActive}
+            activeSubstructure={hoveredSubstructure || activeSubstructure}
+            activeFinding={activeFinding}
             regionSelectionTick={regionSelectionTick}
             onSelectRegion={(regionId, sub) => {
               handleRegionSelect(regionId)
+              setActiveFinding(null)
+              setRegionHighlightActive(true)
               if (sub) setActiveSubstructure(sub)
             }}
             onHoverSubstructure={(sub) => {
               if (sub) setActiveSubstructure(sub)
+            }}
+            onClearHighlight={() => {
+              setRegionHighlightActive(false)
+              setActiveFinding(null)
+              setActiveSubstructure(null)
+              setHoveredSubstructure(null)
             }}
           />
 
@@ -411,11 +426,21 @@ export function AnatomyExplorer({
                     key={sub.id}
                     type="button"
                     data-cursor="Inspect"
+                    onMouseEnter={() => setHoveredSubstructure(sub)}
+                    onMouseLeave={() => setHoveredSubstructure((cur) => (cur?.id === sub.id ? null : cur))}
                     onClick={() => {
-                      setActiveSubstructure(sub)
-                      handleRegionSelect(sub.regionId)
-                      if (sub.layer && sub.layer !== layer) {
-                        setLayer(sub.layer)
+                      const next = activeSubstructure?.id === sub.id ? null : sub
+                      setActiveSubstructure(next)
+                      setActiveFinding(null)
+                      if (next) {
+                        handleRegionSelect(sub.regionId)
+                        setRegionHighlightActive(true)
+                        setRegionSelectionTick((t) => t + 1)
+                        if (sub.layer && sub.layer !== layer) {
+                          setLayer(sub.layer)
+                        }
+                      } else {
+                        setRegionHighlightActive(false)
                       }
                     }}
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-[background-color,border-color,color] duration-150 ${
@@ -448,6 +473,7 @@ export function AnatomyExplorer({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {REGIONS.map((region) => {
                 const isSelected = region.id === selectedRegionId
+                const isHighlighted = isSelected && regionHighlightActive && !activeFinding
                 const ctx = regionContexts[region.id] || { status: 'none', total: 0 }
                 const style = CONTEXT_RING_STYLE[ctx.status]
                 return (
@@ -455,10 +481,17 @@ export function AnatomyExplorer({
                     key={region.id}
                     type="button"
                     data-cursor="View"
-                    aria-pressed={isSelected}
+                    aria-pressed={isHighlighted}
                     onClick={() => {
                       setActiveSubstructure(null)
+                      setHoveredSubstructure(null)
+                      setActiveFinding(null)
+                      if (isHighlighted) {
+                        setRegionHighlightActive(false)
+                        return
+                      }
                       handleRegionSelect(region.id)
+                      setRegionHighlightActive(true)
                       setRegionSelectionTick((t) => t + 1)
                       const targetLayer = recommendedLayerForRegion(region.id)
                       if (targetLayer && targetLayer !== 'all') {
@@ -547,10 +580,48 @@ export function AnatomyExplorer({
                 {matchedFacts.map((fact) => {
                   const kind = classifyFactContext(fact)
                   const kindMeta = CONTEXT_RING_STYLE[kind]
+                  const isFindingActive = activeFinding?.id === fact.id
+                  const activeRingClass =
+                    kind === 'documented'
+                      ? 'border-[#DC2626]/70 bg-[#FEF2F2]/75 ring-1 ring-[#DC2626]/20'
+                      : kind === 'medication'
+                        ? 'border-[#D97706]/70 bg-[#FFFBEB]/80 ring-1 ring-[#D97706]/20'
+                        : 'border-[#1D4ED8]/70 bg-[#EFF6FF]/75 ring-1 ring-[#1D4ED8]/20'
+                  const handleToggleFinding = () => {
+                    if (isFindingActive) {
+                      setActiveFinding(null)
+                      setRegionHighlightActive(false)
+                      return
+                    }
+                    setActiveSubstructure(null)
+                    setHoveredSubstructure(null)
+                    setActiveFinding(fact)
+                    setRegionHighlightActive(true)
+                    setRegionSelectionTick((t) => t + 1)
+                    const recommended = recommendedLayerForRegion(activeRegion.id)
+                    if (recommended && recommended !== 'all') {
+                      setLayer(recommended)
+                    }
+                  }
                   return (
                     <li
                       key={fact.id}
-                      className="rounded-xl border border-[#DCD5B9] bg-[#F6F2DF]/55 p-3.5 flex items-start justify-between gap-3"
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isFindingActive}
+                      data-testid={`anatomy-finding-${fact.id}`}
+                      onClick={handleToggleFinding}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          handleToggleFinding()
+                        }
+                      }}
+                      className={`group cursor-pointer rounded-xl border p-3.5 flex items-start justify-between gap-3 transition-[background-color,border-color,box-shadow] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1525A8]/40 ${
+                        isFindingActive
+                          ? activeRingClass
+                          : 'border-[#DCD5B9] bg-[#F6F2DF]/55 hover:border-[#1525A8]/60 hover:bg-[#EFEAD5]/70'
+                      }`}
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
@@ -562,6 +633,15 @@ export function AnatomyExplorer({
                           <span className={`text-[10px] font-bold uppercase tracking-wider ${kindMeta.badgeClass}`}>
                             {kindMeta.shortBadge}
                           </span>
+                          {isFindingActive ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#1525A8] px-2 py-0.5 text-[9.5px] font-bold text-white">
+                              Highlighted on 3D
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-medium text-[#1525A8]/75 opacity-0 group-hover:opacity-100 transition-opacity">
+                              Click to highlight
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-[#535775]">
                           {fact.event_date || 'Date unknown'}
@@ -578,7 +658,10 @@ export function AnatomyExplorer({
                         <button
                           type="button"
                           data-cursor="View"
-                          onClick={() => onOpenDocument(fact.document_id, fact.source_page || 1)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onOpenDocument(fact.document_id, fact.source_page || 1)
+                          }}
                           className="btn-ios-soft shrink-0 px-3 min-h-[34px] text-[11px]"
                         >
                           p.{fact.source_page || 1}
