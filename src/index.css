@@ -1187,3 +1187,436 @@ html[data-theme='night'] .workspace-loader-knob {
     animation: none !important;
   }
 }
+
+
+/* ================================================================== */
+/* Interactive Latest Vitals grid (Patient Dashboard)                  */
+/* Palette: warm ivory + deep royal blue only                          */
+/* ================================================================== */
+.ivg-card {
+  --ivg-blue: #1525A8;
+  --ivg-blue-deep: #101D88;
+  --ivg-ink: #283050;
+  --ivg-muted: #535775;
+  --ivg-line: #DCD5B9;
+  --ivg-soft: #EFEAD5;
+  --ivg-surface: #FFFDF5;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 320ms ease, box-shadow 320ms ease;
+  animation: ivg-enter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--ivg-delay, 0ms);
+  will-change: transform;
+}
+.ivg-card:hover,
+.ivg-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: rgba(21, 37, 168, 0.45);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 22px 40px -20px rgba(21, 37, 168, 0.38),
+    0 4px 10px -4px rgba(21, 37, 168, 0.12);
+}
+.ivg-card:focus-visible {
+  outline: 2px solid #1525A8;
+  outline-offset: 3px;
+}
+@keyframes ivg-enter {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.ivg-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(21, 37, 168, 0.14) 0%, rgba(21, 37, 168, 0.05) 32%, transparent 62%);
+  opacity: 0;
+  transition: opacity 380ms ease;
+}
+.ivg-card:hover .ivg-sheen,
+.ivg-card:focus-visible .ivg-sheen { opacity: 1; }
+
+/* Status */
+.ivg-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ivg-muted);
+}
+.ivg-status.is-recorded { color: var(--ivg-blue); }
+.ivg-status-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ivg-line);
+}
+.ivg-status.is-recorded .ivg-status-dot { background: var(--ivg-blue); }
+.ivg-status.is-recorded .ivg-status-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(21, 37, 168, 0.55);
+  animation: ivg-dot-ping 2.2s ease-out infinite;
+}
+.ivg-status.is-waiting .ivg-status-dot { animation: ivg-dot-breathe 2.6s ease-in-out infinite; }
+@keyframes ivg-dot-ping {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  80%, 100% { transform: scale(1.7); opacity: 0; }
+}
+@keyframes ivg-dot-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+/* Logo badge */
+.ivg-logo-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #FFFDF5 0%, #EFEAD5 100%);
+  border: 1px solid var(--ivg-line);
+  color: var(--ivg-blue);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 6px 14px -10px rgba(21, 37, 168, 0.35);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), border-color 300ms ease, box-shadow 300ms ease;
+}
+.ivg-card:hover .ivg-logo-badge {
+  transform: rotate(-3deg) scale(1.06);
+  border-color: rgba(21, 37, 168, 0.4);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 10px 20px -10px rgba(21, 37, 168, 0.45);
+}
+.ivg-logo { width: 38px; height: 38px; overflow: visible; }
+.ivg-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ivg-tick { stroke-width: 1.6; opacity: 0.7; }
+.ivg-fill { fill: currentColor; }
+.ivg-highlight { fill: #FFFDF5; opacity: 0.75; }
+
+/* Temperature: rising / pulsing mercury */
+.ivg-mercury {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: ivg-mercury 3.6s ease-in-out infinite;
+}
+@keyframes ivg-mercury {
+  0%, 100% { transform: scaleY(0.62); }
+  45% { transform: scaleY(1); }
+  60% { transform: scaleY(0.94); }
+}
+
+/* Weight: sweeping analog needle */
+.ivg-needle {
+  transform-box: view-box;
+  transform-origin: 24px 28px;
+  animation: ivg-needle 4.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.ivg-needle-line { stroke-width: 2.4; }
+@keyframes ivg-needle {
+  0%, 100% { transform: rotate(-38deg); }
+  50% { transform: rotate(34deg); }
+}
+
+/* Blood pressure: lub-dub heart */
+.ivg-heart {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: ivg-lubdub 1.5s ease-in-out infinite;
+}
+.ivg-heart-pulse { stroke-width: 2; }
+.ivg-heart-halo {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: ivg-halo 1.5s ease-out infinite;
+}
+@keyframes ivg-lubdub {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(1.09); }
+  24% { transform: scale(1); }
+  36% { transform: scale(1.06); }
+  50% { transform: scale(1); }
+}
+@keyframes ivg-halo {
+  0% { transform: scale(0.7); opacity: 0.55; }
+  70%, 100% { transform: scale(1.05); opacity: 0; }
+}
+
+/* Blood sugar: droplet + ripple rings */
+.ivg-ripple {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation: ivg-ripple 3s ease-out infinite;
+}
+.ivg-ripple-2 { animation-delay: 1.5s; }
+@keyframes ivg-ripple {
+  0% { transform: scale(0.8); opacity: 0.6; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+.ivg-droplet-body { fill: rgba(21, 37, 168, 0.08); }
+.ivg-droplet-core { animation: ivg-core 3s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes ivg-core {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.35); opacity: 1; }
+}
+
+/* Date pill */
+.ivg-date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ivg-line);
+  background: rgba(239, 234, 213, 0.7);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ivg-ink);
+  white-space: nowrap;
+}
+
+/* CTA */
+.ivg-cta { transition: color 240ms ease; }
+.ivg-cta-arrow { transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ivg-card:hover .ivg-cta-upload,
+.ivg-card:focus-visible .ivg-cta-upload { color: #1525A8; }
+.ivg-card:hover .ivg-cta-arrow,
+.ivg-card:focus-visible .ivg-cta-arrow { transform: translateX(4px); }
+
+/* Strips */
+.ivg-strip { position: relative; height: 34px; width: 100%; }
+
+/* Thermal gauge */
+.ivg-thermal { display: flex; align-items: center; }
+.ivg-thermal-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ivg-soft);
+  border: 1px solid var(--ivg-line);
+  overflow: hidden;
+}
+.ivg-thermal-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--ivg-level, 38%);
+  border-radius: 999px;
+  background: linear-gradient(90deg, #283050 0%, #1525A8 60%, #101D88 100%);
+  transform-origin: 0 50%;
+  animation: ivg-fill-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--ivg-delay, 0ms) + 250ms);
+  transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1), filter 300ms ease;
+}
+.ivg-thermal-fill.is-idle { opacity: 0.35; }
+@keyframes ivg-fill-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.ivg-thermal-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 253, 245, 0.55);
+}
+.ivg-thermal-marker {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: #FFFDF5;
+  border: 2.5px solid #1525A8;
+  transform: translateY(-50%);
+  box-shadow: 0 2px 6px -2px rgba(21, 37, 168, 0.5);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), left 500ms ease;
+}
+.ivg-card:hover .ivg-thermal-fill { filter: brightness(1.12); }
+.ivg-card:hover .ivg-thermal-marker { transform: translateY(-50%) scale(1.25); }
+
+/* Precision ruler */
+.ivg-ruler { overflow: hidden; border-radius: 8px; }
+.ivg-ruler-ticks {
+  position: absolute;
+  inset: 6px -40px 6px 0;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(21, 37, 168, 0.55) 0 1.5px, transparent 1.5px 10px),
+    repeating-linear-gradient(90deg, rgba(40, 48, 80, 0.35) 0 1px, transparent 1px 50px);
+  background-size: 100% 45%, 100% 100%;
+  background-position: 0 100%, 0 100%;
+  background-repeat: repeat-x;
+  border-bottom: 1px solid var(--ivg-line);
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ivg-ruler-drift 6s ease-in-out infinite;
+}
+@keyframes ivg-ruler-drift {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-10px); }
+}
+.ivg-ruler-pointer {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  bottom: 4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #1525A8;
+  box-shadow: 0 0 0 3px rgba(21, 37, 168, 0.12);
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ivg-ruler-pointer::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 999px;
+  background: #1525A8;
+}
+.ivg-card:hover .ivg-ruler-ticks { animation-play-state: paused; transform: translateX(-22px); }
+.ivg-card:hover .ivg-ruler-pointer { transform: scaleY(1.08); }
+
+/* ECG */
+.ivg-ecg-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.ivg-ecg-base {
+  fill: none;
+  stroke: rgba(21, 37, 168, 0.16);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.ivg-ecg-trace {
+  fill: none;
+  stroke: #1525A8;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 28 72;
+  animation: ivg-ecg-flow 2.6s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(21, 37, 168, 0.35));
+}
+@keyframes ivg-ecg-flow {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+.ivg-card:hover .ivg-ecg-trace { animation-duration: 1.6s; }
+
+/* Glucose wave */
+.ivg-glucose { overflow: hidden; border-radius: 10px; background: rgba(239, 234, 213, 0.45); }
+.ivg-glucose-svg { width: 100%; height: 100%; display: block; }
+.ivg-wave-fill { fill: rgba(21, 37, 168, 0.22); }
+.ivg-wave-fill-soft { fill: rgba(40, 48, 80, 0.10); }
+.ivg-wave-line { fill: none; stroke: #1525A8; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.ivg-wave-front { animation: ivg-wave 5s linear infinite; }
+.ivg-wave-back { animation: ivg-wave 7.5s linear infinite reverse; }
+@keyframes ivg-wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(200px); }
+}
+.ivg-card:hover .ivg-wave-front { animation-duration: 3s; }
+
+/* Night mode: keep contrast on charcoal surfaces */
+html[data-theme="night"] .ivg-card {
+  --ivg-blue: #AEB8FF;
+  --ivg-blue-deep: #C9CFFF;
+  --ivg-ink: #F6F2DF;
+  --ivg-muted: #E4DCC4;
+  --ivg-line: rgba(246, 242, 223, 0.18);
+  --ivg-soft: #222225;
+  --ivg-surface: #1A1A1C;
+}
+html[data-theme="night"] .ivg-card:hover,
+html[data-theme="night"] .ivg-card:focus-visible {
+  border-color: rgba(246, 242, 223, 0.45);
+  box-shadow: 0 1px 0 rgba(246, 242, 223, 0.06) inset, 0 22px 40px -20px rgba(0, 0, 0, 0.7);
+}
+html[data-theme="night"] .ivg-sheen {
+  background: radial-gradient(120% 90% at 100% 0%, rgba(246, 242, 223, 0.10) 0%, transparent 62%);
+}
+html[data-theme="night"] .ivg-logo-badge {
+  background: linear-gradient(145deg, #222225 0%, #1A1A1C 100%);
+  box-shadow: 0 1px 0 rgba(246, 242, 223, 0.05) inset;
+}
+html[data-theme="night"] .ivg-highlight { fill: #1A1A1C; }
+html[data-theme="night"] .ivg-status.is-recorded { color: #F6F2DF; }
+html[data-theme="night"] .ivg-status.is-recorded .ivg-status-dot,
+html[data-theme="night"] .ivg-ruler-pointer,
+html[data-theme="night"] .ivg-ruler-pointer::before { background: #F6F2DF; }
+html[data-theme="night"] .ivg-status.is-recorded .ivg-status-dot::after { border-color: rgba(246, 242, 223, 0.55); }
+html[data-theme="night"] .ivg-thermal-fill { background: linear-gradient(90deg, #E4DCC4 0%, #F6F2DF 100%); }
+html[data-theme="night"] .ivg-thermal-marker { background: #1A1A1C; border-color: #F6F2DF; }
+html[data-theme="night"] .ivg-date-pill { background: #222225; color: #F6F2DF; }
+html[data-theme="night"] .ivg-cta { color: #F6F2DF !important; }
+html[data-theme="night"] .ivg-card:hover .ivg-cta-upload,
+html[data-theme="night"] .ivg-card:focus-visible .ivg-cta-upload { color: #F6F2DF; }
+html[data-theme="night"] .ivg-ecg-trace,
+html[data-theme="night"] .ivg-wave-line { stroke: #F6F2DF; }
+html[data-theme="night"] .ivg-ecg-base { stroke: rgba(246, 242, 223, 0.18); }
+html[data-theme="night"] .ivg-wave-fill { fill: rgba(246, 242, 223, 0.18); }
+html[data-theme="night"] .ivg-wave-fill-soft { fill: rgba(246, 242, 223, 0.08); }
+html[data-theme="night"] .ivg-glucose { background: rgba(246, 242, 223, 0.04); }
+html[data-theme="night"] .ivg-ruler-ticks {
+  background-image:
+    repeating-linear-gradient(90deg, rgba(246, 242, 223, 0.55) 0 1.5px, transparent 1.5px 10px),
+    repeating-linear-gradient(90deg, rgba(246, 242, 223, 0.3) 0 1px, transparent 1px 50px);
+}
+html[data-theme="night"] .ivg-droplet-body { fill: rgba(246, 242, 223, 0.08); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ivg-card,
+  .ivg-mercury,
+  .ivg-needle,
+  .ivg-heart,
+  .ivg-heart-halo,
+  .ivg-ripple,
+  .ivg-droplet-core,
+  .ivg-status-dot,
+  .ivg-status.is-recorded .ivg-status-dot::after,
+  .ivg-thermal-fill,
+  .ivg-ruler-ticks,
+  .ivg-ecg-trace,
+  .ivg-wave-front,
+  .ivg-wave-back {
+    animation: none !important;
+  }
+  .ivg-card,
+  .ivg-logo-badge,
+  .ivg-sheen,
+  .ivg-ruler-ticks,
+  .ivg-thermal-marker,
+  .ivg-cta-arrow {
+    transition: none !important;
+  }
+  .ivg-card:hover,
+  .ivg-card:focus-visible { transform: none; }
+  .ivg-ecg-trace { stroke-dasharray: none; }
+}

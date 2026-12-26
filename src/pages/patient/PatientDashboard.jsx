@@ -1,17 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Activity,
-  ArrowRight,
-  CheckCircle2,
-  Droplets,
-  PersonStanding,
-  QrCode,
-  Scale,
-  ShieldCheck,
-  Thermometer,
-  Upload,
-} from 'lucide-react'
+import { ArrowRight, CheckCircle2, QrCode } from 'lucide-react'
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { useAuth } from '../../context/AuthContext'
@@ -20,6 +9,7 @@ import { extractLatestVitals } from '../../lib/extractVitals'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { BalanceRing, DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 import { NumberOdometer } from '../../components/ui/NumberOdometer'
+import { InteractiveVitalsGrid } from '../../components/patient/InteractiveVitalsGrid'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
 
 export function PatientDashboard() {
@@ -68,33 +58,6 @@ export function PatientDashboard() {
   const verifiedPct = totalCheckItems > 0 ? ((verifiedFacts + verifiedDisc) / totalCheckItems) * 100 : 100
 
   const vitals = useMemo(() => extractLatestVitals(record?.facts || []), [record?.facts])
-
-  const vitalCards = [
-    {
-      id: 'temperature',
-      label: 'Temperature',
-      icon: Thermometer,
-      reading: vitals.temperature,
-    },
-    {
-      id: 'weight',
-      label: 'Weight',
-      icon: Scale,
-      reading: vitals.weight,
-    },
-    {
-      id: 'bloodPressure',
-      label: 'Blood Pressure',
-      icon: Activity,
-      reading: vitals.bloodPressure,
-    },
-    {
-      id: 'bloodSugar',
-      label: vitals.bloodSugar?.subtype || 'Blood Sugar',
-      icon: Droplets,
-      reading: vitals.bloodSugar,
-    },
-  ]
 
   return (
     <AppShell
@@ -178,121 +141,9 @@ export function PatientDashboard() {
               </Link>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {vitalCards.map((item) => {
-                const Icon = item.icon
-                const hasReading = Boolean(item.reading?.value)
-                return (
-                  <div
-                    key={item.id}
-                    data-testid={`vital-card-${item.id}`}
-                    className="daylight-card relative overflow-hidden p-5 flex flex-col justify-between gap-3"
-                  >
-                    <DaylightWaveBackdrop variant="lavender" />
-                    <div className="relative z-10 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-slate">
-                        {item.label}
-                      </span>
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-pale-lavender text-secondary-navy">
-                        <Icon className="h-4 w-4" />
-                      </div>
-                    </div>
-
-                    <div className="relative z-10 space-y-1">
-                      {hasReading ? (
-                        <>
-                          <p className="font-display text-2xl font-bold text-primary-navy tracking-tight">
-                            {item.reading.value}
-                          </p>
-                          <p className="text-[11px] font-medium text-muted-slate">
-                            {item.reading.formattedDate
-                              ? `Last recorded: ${item.reading.formattedDate}`
-                              : 'Last recorded: Date unknown'}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="font-display text-base font-bold text-muted-slate/85">
-                            Not recorded yet
-                          </p>
-                          <p className="text-[11px] text-muted-slate">
-                            Extracted automatically from reports
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            <InteractiveVitalsGrid vitals={vitals} />
           </section>
 
-          {/* Quick actions — the 3D Body Map lives on My History */}
-          <section aria-label="Quick actions" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Link
-              to="/patient/history"
-              data-cursor="Explore"
-              className="daylight-lavender-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
-            >
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-secondary-navy shadow-card">
-                <PersonStanding className="h-5 w-5" />
-              </div>
-              <div className="relative z-10 min-w-0 space-y-0.5">
-                <p className="font-display text-sm font-bold text-primary-navy flex items-center gap-1.5">
-                  View 3D Body Map
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                </p>
-                <p className="text-xs text-secondary-navy/85">
-                  Time-travel your timeline &amp; see which body parts were affected in My History.
-                </p>
-              </div>
-            </Link>
-            <Link
-              to="/patient/documents"
-              data-cursor="Upload"
-              className="daylight-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
-            >
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
-                <Upload className="h-5 w-5" />
-              </div>
-              <div className="relative z-10 min-w-0 space-y-0.5">
-                <p className="font-display text-sm font-bold text-primary-navy">Upload Report</p>
-                <p className="text-xs text-muted-slate">Add medical PDFs or capture a prescription.</p>
-              </div>
-            </Link>
-            <Link
-              to="/patient/medistory-id"
-              data-cursor="View"
-              className="daylight-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
-            >
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
-                <QrCode className="h-5 w-5" />
-              </div>
-              <div className="relative z-10 min-w-0 space-y-0.5">
-                <p className="font-display text-sm font-bold text-primary-navy">MedistoryID QR</p>
-                <p className="text-xs text-muted-slate">Show your QR so your doctor can open your records.</p>
-              </div>
-            </Link>
-            <Link
-              to="/patient/access"
-              data-cursor="Manage"
-              className="daylight-card relative overflow-hidden p-5 flex items-start gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
-            >
-              <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <div className="relative z-10 min-w-0 space-y-0.5">
-                <p className="font-display text-sm font-bold text-primary-navy">Doctor Access</p>
-                <p className="text-xs text-muted-slate">
-                  <NumberOdometer value={pendingCount} /> pending request{pendingCount === 1 ? '' : 's'} to review.
-                </p>
-              </div>
-            </Link>
-          </section>
         </div>
       )}
     </AppShell>
