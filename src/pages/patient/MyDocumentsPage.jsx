@@ -205,9 +205,9 @@ export function MyDocumentsPage() {
               {uploadQueue.map((q) => (
                 <div
                   key={q.id}
-                  className="flex items-center justify-between rounded-ios border border-[#C9C6F2] bg-white/90 px-4 py-2.5 text-xs shadow-card"
+                  className="flex items-center justify-between gap-2 min-w-0 rounded-ios border border-[#C9C6F2] bg-white/90 px-4 py-2.5 text-xs shadow-card"
                 >
-                  <span className="font-medium text-primary-navy truncate pr-3">{q.name}</span>
+                  <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
                   <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold">
                     {q.status === 'done' && <CheckmarkDraw size={16} tone="success" />}
                     {q.status === 'failed' && <AlertCircle className="h-4 w-4 text-alert-red" />}
@@ -291,11 +291,11 @@ export function MyDocumentsPage() {
               {docs.map((d) => (
                 <div
                   key={d.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-pale-lavender/50 transition-colors"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-pale-lavender/50 transition-colors min-w-0"
                 >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold text-primary-navy">{d.filename}</p>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <p className="font-semibold text-primary-navy filename-text">{d.filename}</p>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
                           d.processing_status === 'done'

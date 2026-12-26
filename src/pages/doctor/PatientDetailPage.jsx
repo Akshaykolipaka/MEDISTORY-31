@@ -234,10 +234,10 @@ export function PatientDetailPage() {
         <ErrorState message={error} onRetry={loadPatient} />
       ) : (
         <div className="space-y-6">
-          <section className="no-print daylight-card relative overflow-hidden p-6 space-y-4">
+          <section className="no-print daylight-card relative overflow-hidden p-4 sm:p-6 space-y-4 min-w-0">
             <DaylightWaveBackdrop variant="lavender" />
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-              <div>
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 min-w-0">
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-pale-lavender px-3 py-1 font-mono text-xs font-semibold text-secondary-navy">
                     {patient.patient_code}
@@ -544,7 +544,7 @@ export function PatientDetailPage() {
                     {documents.map((doc) => (
                       <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
                         <div className="min-w-0">
-                          <p className="font-semibold text-primary-navy truncate">{doc.filename}</p>
+                          <p className="font-semibold text-primary-navy filename-text">{doc.filename}</p>
                           <p className="text-xs text-muted-slate mt-0.5">
                             {doc.hospital_name || '—'} · {doc.document_date || 'Date unknown'} · {doc.page_count} pages
                           </p>

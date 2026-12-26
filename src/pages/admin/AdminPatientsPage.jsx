@@ -89,8 +89,8 @@ export function AdminPatientsPage() {
       subtitle="Register synthetic patient records and issue invitation-only accounts"
       navItems={ADMIN_NAV}
     >
-      <div className="grid gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-5 daylight-card p-6 h-fit">
+      <div className="grid gap-6 lg:grid-cols-12 min-w-0">
+        <section className="lg:col-span-5 daylight-card p-4 sm:p-6 h-fit min-w-0">
           <h2 className="font-display text-base font-bold text-primary-navy">Create Synthetic Patient</h2>
           <form onSubmit={handleCreate} className="mt-4 space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -228,7 +228,7 @@ export function AdminPatientsPage() {
           )}
         </section>
 
-        <section className="lg:col-span-7">
+        <section className="lg:col-span-7 min-w-0">
           {loading ? (
             <LoadingSkeleton rows={4} />
           ) : error ? (
@@ -243,12 +243,12 @@ export function AdminPatientsPage() {
             <div className="daylight-card overflow-hidden">
               <div className="divide-y divide-warm-border">
                 {patients.map((pat) => (
-                  <div key={pat.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
-                    <div>
-                      <span className="font-mono text-[11px] font-semibold text-secondary-navy">
+                  <div key={pat.id} className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-warm-canvas/60 min-w-0">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] font-semibold text-secondary-navy break-anywhere">
                         {pat.patient_code}
                       </span>
-                      <p className="font-semibold text-primary-navy">{pat.full_name}</p>
+                      <p className="font-semibold text-primary-navy break-anywhere">{pat.full_name}</p>
                       <p className="text-xs text-muted-slate">
                         {pat.date_of_birth || 'Unknown DOB'} · {pat.sex || 'N/A'}
                       </p>

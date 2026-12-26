@@ -186,14 +186,14 @@ function MilestoneCard({
   const hiddenCount = Math.max(0, milestone.items.length - 4)
 
   return (
-    <article className="rounded-[22px] border border-[#0E1978] bg-[#1525A8] p-6 text-[#F6F2DF] shadow-soft transition-[box-shadow,border-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3.5 min-w-0">
+    <article className="min-w-0 max-w-full overflow-hidden rounded-[22px] border border-[#0E1978] bg-[#1525A8] p-4 sm:p-6 text-[#F6F2DF] shadow-soft transition-[box-shadow,border-color,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none">
+      <div className="flex flex-wrap items-start justify-between gap-4 min-w-0">
+        <div className="flex items-start gap-3.5 min-w-0 flex-1">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/18 text-white">
             <Icon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-display text-lg sm:text-xl font-bold leading-snug text-white truncate">
+            <h3 className="font-display text-lg sm:text-xl font-bold leading-snug text-white break-anywhere">
               {title}
             </h3>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-white/85">
@@ -227,9 +227,9 @@ function MilestoneCard({
               key={`${item.entry_type}-${item.id}`}
               type="button"
               onClick={() => onSelectItem(item)}
-              className="w-full text-left rounded-full px-4 py-2.5 text-xs flex items-center justify-between gap-2.5 bg-white/16 hover:bg-white/25 text-white transition-colors"
+              className="w-full min-w-0 max-w-full overflow-hidden text-left rounded-full px-4 py-2.5 text-xs flex items-center justify-between gap-2.5 bg-white/16 hover:bg-white/25 text-white transition-colors"
             >
-              <span className="truncate font-medium">{formatFactSummary(item)}</span>
+              <span className="min-w-0 truncate font-medium">{formatFactSummary(item)}</span>
               <span className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold bg-white/20 text-white">
                 {catLabel}
               </span>
@@ -367,9 +367,9 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0 max-w-full">
       {/* Minimal Borderless Filter Bar */}
-      <section className="daylight-card p-5 space-y-4">
+      <section className="daylight-card p-4 sm:p-5 space-y-4 min-w-0 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-slate">
             <Filter className="h-4 w-4 text-secondary-navy" />
@@ -419,8 +419,8 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
           ))}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-4 items-end">
-          <div>
+        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-end min-w-0">
+          <div className="min-w-0">
             <label htmlFor="tl-year" className="block text-xs font-medium text-muted-slate mb-1">
               Year
             </label>
@@ -432,10 +432,10 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
               placeholder="e.g. 2024"
               value={year}
               onChange={(e) => setYear(e.target.value)}
-              className="input-ios py-2 min-h-[38px]"
+              className="input-ios py-2 min-h-[42px] w-full"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label htmlFor="tl-from" className="block text-xs font-medium text-muted-slate mb-1">
               From date
             </label>
@@ -444,10 +444,10 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="input-ios py-2 min-h-[38px]"
+              className="input-ios py-2 min-h-[42px] w-full"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label htmlFor="tl-to" className="block text-xs font-medium text-muted-slate mb-1">
               To date
             </label>
@@ -456,10 +456,10 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="input-ios py-2 min-h-[38px]"
+              className="input-ios py-2 min-h-[42px] w-full"
             />
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-ink pb-2 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-ink pb-2 cursor-pointer min-h-[42px]">
             <input
               type="checkbox"
               checked={includeRejected}
@@ -485,7 +485,7 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
         <div className="space-y-6">
           {/* Chronological Timeline Bar + Focused Milestone Card */}
           {activeMilestone && (
-            <section className="rounded-[24px] border border-[#DCD5B9] bg-[#FBF8EC] p-6 sm:p-7 shadow-[0_12px_32px_-16px_rgba(13,22,94,0.18)] space-y-6">
+            <section className="min-w-0 max-w-full overflow-hidden rounded-[24px] border border-[#DCD5B9] bg-[#FBF8EC] p-4 sm:p-7 shadow-[0_12px_32px_-16px_rgba(13,22,94,0.18)] space-y-6">
               {/* Top Date Header */}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
@@ -617,31 +617,35 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
 
           {/* Undated Entries */}
           {data.date_unknown.length > 0 && (
-            <section className="daylight-card overflow-hidden p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+            <section className="daylight-card overflow-hidden p-4 sm:p-5 space-y-3 min-w-0 max-w-full">
+              <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
                 <h3 className="font-display text-sm font-bold text-primary-navy">Date Unknown</h3>
-                <span className="rounded-full bg-soft-yellow/60 px-3 py-1 text-xs font-semibold text-primary-navy">
+                <span className="max-w-full rounded-full bg-soft-yellow/60 px-3 py-1 text-xs font-semibold text-primary-navy break-anywhere">
                   {data.date_unknown.length} entries without report date
                 </span>
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-2 min-w-0">
                 {data.date_unknown.map((item) => (
                   <button
                     key={`${item.entry_type}-${item.id}`}
                     type="button"
                     onClick={() => openItem(item)}
-                    className="w-full text-left rounded-[18px] border border-[#DCD5B9] bg-[#FBF8EC] hover:bg-[#EFEAD5] px-4 py-3 flex items-center justify-between gap-3 transition-colors"
+                    className="w-full min-w-0 max-w-full overflow-hidden text-left rounded-[18px] border border-[#DCD5B9] bg-[#FBF8EC] hover:bg-[#EFEAD5] px-4 py-3 flex items-start justify-between gap-3 transition-colors"
                   >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-primary-navy truncate">
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <p className="text-sm font-semibold text-primary-navy break-anywhere">
                         {formatFactSummary(item)}
                       </p>
-                      <p className="text-xs text-muted-slate truncate mt-0.5">
+                      <p className="text-xs text-muted-slate mt-0.5 filename-text">
                         <span className="capitalize">{item.category.replace('_', ' ')}</span> ·{' '}
                         {item.document_filename} · p.{item.source_page}
                       </p>
                     </div>
-                    {item.entry_type === 'fact' && <VerificationBadge status={item.verification_status} />}
+                    {item.entry_type === 'fact' && (
+                      <span className="shrink-0">
+                        <VerificationBadge status={item.verification_status} />
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -701,7 +705,7 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
               </div>
               <div>
                 <dt className="text-muted-slate">Source Page</dt>
-                <dd className="font-semibold text-ink mt-0.5 break-words">
+                <dd className="font-semibold text-ink mt-0.5 filename-text">
                   {selected.document_filename} · p.{selected.source_page}
                 </dd>
               </div>

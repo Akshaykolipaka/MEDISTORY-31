@@ -742,14 +742,13 @@ export function VoiceAgentProvider({ children }) {
 
   return (
     <VoiceAgentContext.Provider value={value}>
-      {children}
-
-      {/* Minimal top-right orb fallback ONLY on standalone routes without a header */}
+      {/* Reserved sticky strip so the voice control never floats over form fields or cards */}
       {!hasHeaderTrigger && (
-        <div className="fixed right-3 top-3 z-40">
+        <div className="no-print sticky top-0 z-40 flex items-center justify-end border-b border-[#DCD5B9] bg-[#F6F2DF]/95 px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur-sm">
           <VoiceTriggerButton />
         </div>
       )}
+      {children}
     </VoiceAgentContext.Provider>
   )
 }

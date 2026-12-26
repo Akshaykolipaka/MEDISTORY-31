@@ -118,8 +118,8 @@ export function AdminDoctorsPage() {
       subtitle="Invite clinicians, review self-registered accounts, and manage verification"
       navItems={ADMIN_NAV}
     >
-      <div className="grid gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-4 daylight-card p-6 h-fit">
+      <div className="grid gap-6 lg:grid-cols-12 min-w-0">
+        <section className="lg:col-span-4 daylight-card p-4 sm:p-6 h-fit min-w-0">
           <h2 className="font-display text-base font-bold text-primary-navy">Invite Doctor</h2>
           <form onSubmit={handleCreate} className="mt-4 space-y-4">
             <div>
@@ -181,7 +181,7 @@ export function AdminDoctorsPage() {
           )}
         </section>
 
-        <section className="lg:col-span-8 space-y-3">
+        <section className="lg:col-span-8 space-y-3 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {STATUS_FILTERS.map((item) => (
               <button
@@ -219,10 +219,10 @@ export function AdminDoctorsPage() {
                 {visibleDoctors.map((doc) => {
                   const status = doc.verification_status || 'verified'
                   return (
-                    <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 hover:bg-warm-canvas/60">
-                      <div>
-                        <p className="font-semibold text-primary-navy">{doc.full_name}</p>
-                        <p className="text-xs text-muted-slate">
+                    <div key={doc.id} className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 hover:bg-warm-canvas/60 min-w-0">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-primary-navy break-anywhere">{doc.full_name}</p>
+                        <p className="text-xs text-muted-slate filename-text">
                           {doc.email} · {doc.specialty || 'General'}
                         </p>
                       </div>
@@ -238,7 +238,7 @@ export function AdminDoctorsPage() {
                             type="button"
                             disabled={actingId === doc.id}
                             onClick={() => updateVerification(doc.id, 'approve')}
-                            className="btn-ios-primary px-3 py-1.5 min-h-[34px] text-xs"
+                            className="btn-ios-primary px-3 py-2 min-h-[40px] text-xs"
                           >
                             Approve
                           </button>
@@ -248,7 +248,7 @@ export function AdminDoctorsPage() {
                             type="button"
                             disabled={actingId === doc.id}
                             onClick={() => updateVerification(doc.id, 'reject')}
-                            className="btn-ios-secondary px-3 py-1.5 min-h-[34px] text-xs"
+                            className="btn-ios-secondary px-3 py-2 min-h-[40px] text-xs"
                           >
                             Reject
                           </button>

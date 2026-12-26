@@ -70,7 +70,7 @@ export function ContradictionCard({
               className="rounded-card border border-warm-border bg-warm-canvas p-4 space-y-1.5 text-xs"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-secondary-navy">
+                <span className="min-w-0 filename-text font-semibold text-secondary-navy">
                   Source {idx === 0 ? 'A' : 'B'}: {fact.document?.filename || 'Document'}
                 </span>
                 {onOpenDocument && (

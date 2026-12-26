@@ -69,7 +69,7 @@ export function DoctorClinicalSuite({
   if (!patientId) return null
 
   return (
-    <div key={`${patientId}-${refreshToken}`} className="space-y-5">
+    <div key={`${patientId}-${refreshToken}`} className="space-y-5 min-w-0 max-w-full">
       {/* Attention Highlights Banner (mirrors Patient's MyHistoryPage) */}
       {!hideAttentionBanner && openAlerts.length > 0 && (
         <section className="daylight-card p-5 space-y-3">
@@ -96,12 +96,12 @@ export function DoctorClinicalSuite({
       )}
 
       {/* Feature Switcher (History, Chatbot, Alerts, Brief, Compare, Missing) */}
-      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5">
+      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 min-w-0">
         <DaylightWaveBackdrop variant="lavender" />
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-secondary-navy">
-            <Activity className="h-4 w-4 text-[#1525A8]" />
-            Complete Patient Clinical Workspace
+        <div className="relative z-10 flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-secondary-navy min-w-0">
+            <Activity className="h-4 w-4 text-[#1525A8] shrink-0" />
+            <span className="min-w-0 break-anywhere">Complete Patient Clinical Workspace</span>
           </div>
           <SlidingToggle
             variant="paper"
@@ -109,7 +109,7 @@ export function DoctorClinicalSuite({
             ariaLabel="Clinical workspace sections"
             value={activeTab}
             onChange={setActiveTab}
-            className="w-full xl:w-auto"
+            className="w-full max-w-full xl:w-auto"
             options={DOCTOR_INSIGHT_TABS.map((tab) => ({
               id: tab.id,
               label: tab.label,

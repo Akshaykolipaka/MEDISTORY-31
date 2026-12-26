@@ -48,8 +48,8 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <div className="relative z-10 min-h-screen flex items-center justify-center px-4 py-12">
-      <div className="relative w-full max-w-md rounded-[32px] bg-white/75 p-8 shadow-[0_20px_50px_rgba(92,88,178,0.18)] backdrop-blur-md">
+    <div className="relative z-10 min-h-screen flex items-center justify-center px-4 py-12 overflow-x-clip">
+      <div className="relative w-full max-w-md min-w-0 rounded-[32px] bg-white/75 p-5 sm:p-8 shadow-[0_20px_50px_rgba(92,88,178,0.18)] backdrop-blur-md">
           <div className="mb-4">
             <MedistoryLogo size="sm" />
           </div>

@@ -9,6 +9,8 @@
     background-color: #F6F2DF;
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   html.lenis,
@@ -28,6 +30,35 @@
       linear-gradient(to right, rgba(21, 37, 168, 0.03) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(21, 37, 168, 0.03) 1px, transparent 1px);
     background-size: 48px 48px;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  #root {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='time'],
+  input[type='month'] {
+    min-width: 0;
+    max-width: 100%;
   }
 
   /* Custom cursor active only on fine-pointer desktop when reduced motion is off */
@@ -54,15 +85,15 @@
 
 @layer components {
   .daylight-card {
-    @apply rounded-[22px] border border-[#DCD5B9] bg-[#FFFDF5]/95 shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_10px_28px_-14px_rgba(17,22,58,0.14),0_2px_6px_-2px_rgba(21,37,168,0.05)];
+    @apply min-w-0 max-w-full rounded-[22px] border border-[#DCD5B9] bg-[#FFFDF5]/95 shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_10px_28px_-14px_rgba(17,22,58,0.14),0_2px_6px_-2px_rgba(21,37,168,0.05)];
   }
 
   .daylight-lavender-card {
-    @apply rounded-[22px] border border-[#D4CCB0] bg-[#EFEAD5]/95 shadow-[0_1px_0_rgba(255,255,255,0.65)_inset,0_10px_28px_-14px_rgba(21,37,168,0.11),0_2px_6px_-2px_rgba(17,22,58,0.04)];
+    @apply min-w-0 max-w-full rounded-[22px] border border-[#D4CCB0] bg-[#EFEAD5]/95 shadow-[0_1px_0_rgba(255,255,255,0.65)_inset,0_10px_28px_-14px_rgba(21,37,168,0.11),0_2px_6px_-2px_rgba(17,22,58,0.04)];
   }
 
   .daylight-navy-card {
-    @apply rounded-[22px] border border-[#0E1978] bg-[#1525A8] text-[#F6F2DF] shadow-[0_1px_0_rgba(255,255,255,0.16)_inset,0_16px_36px_-14px_rgba(14,25,120,0.42)];
+    @apply min-w-0 max-w-full rounded-[22px] border border-[#0E1978] bg-[#1525A8] text-[#F6F2DF] shadow-[0_1px_0_rgba(255,255,255,0.16)_inset,0_16px_36px_-14px_rgba(14,25,120,0.42)];
   }
 
   .btn-ios-primary {
@@ -87,6 +118,25 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .break-anywhere {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .filename-text {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+
+  .mobile-scroll-x {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
   }
 }
 
@@ -381,6 +431,11 @@ html[data-theme="night"] .medistory-logo-node {
 }
 
 /* Black Night Mode (#0C0C0D / #121214 / #1A1A1C / #222225; Royal Ultramarine accent-only) */
+html[data-theme="night"] .no-print.sticky {
+  background-color: rgba(12, 12, 13, 0.95);
+  border-color: var(--border-hairline);
+}
+
 html[data-theme="night"],
 html[data-theme="night"] body {
   background-color: var(--surface-page);

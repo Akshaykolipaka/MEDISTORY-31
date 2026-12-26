@@ -76,14 +76,14 @@ export function MyHistoryPage() {
       ) : error ? (
         <ErrorState message={error} onRetry={loadRecord} />
       ) : patient && (
-        <div className="space-y-6">
-          <section className="daylight-lavender-card relative overflow-hidden p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-6 min-w-0">
+          <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 min-w-0">
             <DaylightWaveBackdrop variant="lavender" />
-            <div className="relative z-10 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-secondary-navy shadow-card">
+            <div className="relative z-10 flex items-start sm:items-center gap-3 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-secondary-navy shadow-card">
                 <Sparkles className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-bold text-primary-navy">
                   {openAlerts.length > 0
                     ? `${openAlerts.length} clinical item${openAlerts.length === 1 ? '' : 's'} flagged for clinician review`
@@ -94,17 +94,17 @@ export function MyHistoryPage() {
                 </p>
               </div>
             </div>
-            <Link to="/patient/chat" className="relative z-10 btn-ios-primary px-4 py-2 min-h-[38px] text-xs">
+            <Link to="/patient/chat" className="relative z-10 btn-ios-primary w-full sm:w-auto px-4 py-2 min-h-[42px] text-xs">
               <MessageSquare className="h-4 w-4" />
               Ask Medistory AI
             </Link>
           </section>
 
           {openAlerts.length > 0 && (
-            <section className="daylight-card p-5 space-y-3">
-              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-alert-red flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4" />
-                Highlights Needing Attention (Not a Diagnosis)
+            <section className="daylight-card p-4 sm:p-5 space-y-3 min-w-0">
+              <h2 className="font-display text-sm font-bold uppercase tracking-wider text-alert-red flex items-start gap-2 min-w-0">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span className="min-w-0 break-anywhere">Highlights Needing Attention (Not a Diagnosis)</span>
               </h2>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {openAlerts.slice(0, 6).map((item) => (

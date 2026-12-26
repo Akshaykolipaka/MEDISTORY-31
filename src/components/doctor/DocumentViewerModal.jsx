@@ -201,7 +201,7 @@ export function DocumentViewerModal({ documentId, initialPage = 1, bbox = null, 
       <dl className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[#DCD5B9] bg-[#FBF8EC] p-3.5 text-xs">
         <div>
           <dt className="text-[11px] text-muted-slate">File</dt>
-          <dd className="font-semibold text-ink truncate mt-0.5">{filename}</dd>
+          <dd className="font-semibold text-ink filename-text mt-0.5">{filename}</dd>
         </div>
         <div>
           <dt className="text-[11px] text-muted-slate">Page</dt>
@@ -235,13 +235,13 @@ export function DocumentViewerModal({ documentId, initialPage = 1, bbox = null, 
       role="dialog"
       aria-modal="true"
       aria-label="Original Document Viewer"
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#11163A]/55 p-4 backdrop-blur-sm overscroll-contain"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#11163A]/55 p-2 sm:p-4 backdrop-blur-sm overscroll-contain"
     >
-      <div className="flex h-[90vh] w-full max-w-6xl flex-col rounded-2xl border border-[#DCD5B9] bg-[#F6F2DF] shadow-[0_28px_70px_rgba(17,22,58,0.28)] overflow-hidden">
+      <div className="flex h-[92vh] sm:h-[90vh] w-full max-w-6xl min-w-0 flex-col rounded-2xl border border-[#DCD5B9] bg-[#F6F2DF] shadow-[0_28px_70px_rgba(17,22,58,0.28)] overflow-hidden">
         {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCD5B9] bg-[#FFFDF5] px-5 py-3.5">
-          <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-base font-bold text-[#1525A8] truncate">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCD5B9] bg-[#FFFDF5] px-3 sm:px-5 py-3.5 min-w-0">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-sm sm:text-base font-bold text-[#1525A8] filename-text">
               {filename}
             </h2>
             <p className="text-xs text-[#11163A]/65 tabular-nums">

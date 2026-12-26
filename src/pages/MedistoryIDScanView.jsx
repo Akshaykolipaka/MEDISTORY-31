@@ -143,10 +143,10 @@ export function MedistoryIDScanView() {
   const loginUrl = `/login?role=doctor&redirect=${encodeURIComponent(`/medistory-id/${token}`)}`
 
   return (
-    <div className="relative min-h-screen flex flex-col overflow-x-hidden">
+    <div className="relative min-h-screen flex flex-col overflow-x-clip">
       <AmbientLavenderWaves />
       <DisclaimerBanner />
-      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-8 space-y-6">
+      <main className="relative z-10 mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-6 sm:py-8 space-y-6">
         {loading || authLoading ? (
           <LoadingSkeleton rows={5} />
         ) : error ? (
@@ -155,20 +155,20 @@ export function MedistoryIDScanView() {
           /* DOCTOR AUTHENTICATED WORKSPACE AFTER QR SCAN */
           <div className="space-y-6">
             {/* Verified Header Banner */}
-            <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#F3F1FE] via-[#EAE6FD] to-[#DDD7FA] p-6 shadow-[0_16px_42px_-12px_rgba(79,62,232,0.24)] flex flex-wrap items-center justify-between gap-4">
+            <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#F3F1FE] via-[#EAE6FD] to-[#DDD7FA] p-4 sm:p-6 shadow-[0_16px_42px_-12px_rgba(79,62,232,0.24)] flex flex-wrap items-center justify-between gap-4 min-w-0">
               <DaylightWaveBackdrop variant="lavender" />
-              <div className="relative z-10 space-y-2">
+              <div className="relative z-10 min-w-0 space-y-2">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <MedistoryLogo size="sm" />
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1525A8] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#F6F2DF]">
-                    <ShieldCheck className="h-3.5 w-3.5" />
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#1525A8] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#F6F2DF] break-anywhere">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                     MedistoryID Verified · Saved to Your Care Account
                   </span>
                 </div>
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-primary-navy">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-primary-navy break-anywhere">
                   {doctorBundle.patient?.full_name}
                 </h1>
-                <p className="text-xs sm:text-sm text-secondary-navy font-medium">
+                <p className="text-xs sm:text-sm text-secondary-navy font-medium break-anywhere">
                   MedistoryID: <span className="font-mono font-bold">{doctorBundle.medistory_id?.medistory_number}</span> · Code:{' '}
                   <span className="font-mono">{doctorBundle.patient?.patient_code}</span> · DOB:{' '}
                   {doctorBundle.patient?.date_of_birth || 'Unknown'} · Blood:{' '}
@@ -227,10 +227,10 @@ export function MedistoryIDScanView() {
             <div className="grid gap-5 lg:grid-cols-2 items-start">
               <div className="contents">
                 {/* Weaknesses & Risk Flags */}
-                <section className="daylight-card p-6 space-y-4">
-                  <h2 className="font-display text-base font-bold text-primary-navy flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 text-alert-red" />
-                    Patient Weaknesses & Risk Highlights
+                <section className="daylight-card p-4 sm:p-6 space-y-4 min-w-0 overflow-hidden">
+                  <h2 className="font-display text-base font-bold text-primary-navy flex items-center gap-2 min-w-0">
+                    <AlertTriangle className="h-4 w-4 text-alert-red shrink-0" />
+                    <span className="min-w-0 break-anywhere">Patient Weaknesses & Risk Highlights</span>
                   </h2>
 
                   {doctorBundle.allergies?.length > 0 && (
@@ -279,9 +279,9 @@ export function MedistoryIDScanView() {
                       <p className="text-[11px] font-bold uppercase tracking-wider text-secondary-navy">
                         Missing Follow-ups / Gaps
                       </p>
-                      <ul className="space-y-1.5 text-xs">
+                      <ul className="space-y-1.5 text-xs min-w-0">
                         {doctorBundle.open_missing.slice(0, 4).map((m) => (
-                          <li key={m.id} className="rounded-[14px] bg-soft-yellow/35 px-3 py-2 text-ink">
+                          <li key={m.id} className="min-w-0 max-w-full overflow-hidden rounded-[14px] bg-soft-yellow/35 px-3 py-2 text-ink break-anywhere">
                             {m.description}
                           </li>
                         ))}
@@ -291,20 +291,20 @@ export function MedistoryIDScanView() {
                 </section>
 
                 {/* All Fetched Medical Reports + Direct Doctor Upload */}
-                <section className="daylight-card p-6 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-display text-base font-bold text-primary-navy flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-[#1525A8]" />
-                      Uploaded Patient Reports ({doctorBundle.documents?.length || 0})
+                <section className="daylight-card p-4 sm:p-6 space-y-3 min-w-0 overflow-hidden">
+                  <div className="flex flex-col gap-3 min-w-0">
+                    <h2 className="font-display text-base font-bold text-primary-navy flex items-center gap-2 min-w-0">
+                      <FileText className="h-4 w-4 text-[#1525A8] shrink-0" />
+                      <span className="min-w-0 break-anywhere">Uploaded Patient Reports ({doctorBundle.documents?.length || 0})</span>
                     </h2>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                       <label
                         data-cursor="Upload"
-                        className={`btn-ios-soft px-3.5 py-2 min-h-[38px] text-xs cursor-pointer ${
+                        className={`btn-ios-soft w-full sm:w-auto px-3.5 py-2 min-h-[42px] text-xs cursor-pointer ${
                           uploading ? 'opacity-55 pointer-events-none' : ''
                         }`}
                       >
-                        <Upload className="h-3.5 w-3.5" />
+                        <Upload className="h-3.5 w-3.5 shrink-0" />
                         {uploading ? 'Uploading...' : 'Upload PDF / File'}
                         <input
                           ref={scanFileRef}
@@ -321,9 +321,9 @@ export function MedistoryIDScanView() {
                         disabled={uploading}
                         onClick={() => setCameraOpen(true)}
                         data-cursor="Camera"
-                        className="btn-ios-primary px-3.5 py-2 min-h-[38px] text-xs disabled:opacity-55"
+                        className="btn-ios-primary w-full sm:w-auto px-3.5 py-2 min-h-[42px] text-xs disabled:opacity-55"
                       >
-                        <Camera className="h-3.5 w-3.5" />
+                        <Camera className="h-3.5 w-3.5 shrink-0" />
                         Camera Capture
                       </button>
                     </div>
@@ -334,9 +334,9 @@ export function MedistoryIDScanView() {
                       {uploadQueue.map((q) => (
                         <div
                           key={q.id}
-                          className="flex items-center justify-between rounded-ios bg-[#F4F3FC] px-3.5 py-2 text-[11px]"
+                          className="flex items-center justify-between gap-2 min-w-0 rounded-ios bg-[#F4F3FC] px-3.5 py-2 text-[11px]"
                         >
-                          <span className="font-medium text-primary-navy truncate pr-2">{q.name}</span>
+                          <span className="min-w-0 flex-1 filename-text font-medium text-primary-navy">{q.name}</span>
                           <span className="inline-flex items-center gap-1 shrink-0 font-semibold">
                             {q.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 text-success-green" />}
                             {q.status === 'failed' && <AlertCircle className="h-3.5 w-3.5 text-alert-red" />}
@@ -359,11 +359,11 @@ export function MedistoryIDScanView() {
                       {doctorBundle.documents.map((doc) => (
                         <li
                           key={doc.id}
-                          className="flex items-center justify-between gap-3 rounded-[16px] bg-[#F4F3FC] px-4 py-3"
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0 overflow-hidden rounded-[16px] bg-[#F4F3FC] px-4 py-3"
                         >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-primary-navy truncate">{doc.filename}</p>
-                            <p className="text-[11px] text-muted-slate truncate mt-0.5">
+                          <div className="min-w-0 flex-1 overflow-hidden">
+                            <p className="font-semibold text-primary-navy filename-text">{doc.filename}</p>
+                            <p className="text-[11px] text-muted-slate mt-0.5 break-anywhere">
                               {doc.hospital_name || 'Medical Report'} · {doc.document_date || 'Date pending'} ·{' '}
                               {doc.page_count}p
                             </p>
@@ -371,7 +371,7 @@ export function MedistoryIDScanView() {
                           <button
                             type="button"
                             onClick={() => setViewer({ documentId: doc.id, page: 1, bbox: null, quoteText: '' })}
-                            className="btn-ios-primary px-3 py-1.5 min-h-[32px] text-[11px] shrink-0"
+                            className="btn-ios-primary w-full sm:w-auto px-3 py-2 min-h-[40px] text-[11px] shrink-0"
                           >
                             <ExternalLink className="h-3 w-3" />
                             View PDF
@@ -401,7 +401,7 @@ export function MedistoryIDScanView() {
           /* PUBLIC / NON-DOCTOR MEDISTORY ID CARD VIEW + DOCTOR LOGIN CTA */
           publicCard && (
             <div className="mx-auto max-w-3xl space-y-6">
-              <div className="rounded-[32px] bg-white/85 backdrop-blur-xl p-7 sm:p-8 shadow-[0_20px_54px_rgba(79,62,232,0.18)] space-y-6">
+              <div className="rounded-[32px] bg-white/85 backdrop-blur-xl p-4 sm:p-8 shadow-[0_20px_54px_rgba(79,62,232,0.18)] space-y-6 min-w-0 overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-soft-lavender/60">
                   <div>
                     <div className="mb-3">
@@ -411,17 +411,17 @@ export function MedistoryIDScanView() {
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Authenticated MedistoryID Card
                     </span>
-                    <h1 className="mt-2.5 font-display text-2xl font-extrabold text-primary-navy">
+                    <h1 className="mt-2.5 font-display text-2xl font-extrabold text-primary-navy break-anywhere">
                       {publicCard.full_name || publicCard.patient_code}
                     </h1>
-                    <p className="text-xs font-mono text-secondary-navy mt-0.5">
+                    <p className="text-xs font-mono text-secondary-navy mt-0.5 break-anywhere">
                       ID: {publicCard.medistory_number} · Code: {publicCard.patient_code}
                     </p>
                   </div>
                 </div>
 
                 {/* Doctor Sign-in Prompt to unlock full reports + chatbot */}
-                <div className="rounded-[22px] border border-[#0E1978] bg-[#1525A8] p-6 text-[#F6F2DF] shadow-soft flex flex-wrap items-center justify-between gap-4">
+                <div className="rounded-[22px] border border-[#0E1978] bg-[#1525A8] p-4 sm:p-6 text-[#F6F2DF] shadow-soft flex flex-wrap items-center justify-between gap-4 min-w-0">
                   <div className="space-y-1 max-w-md">
                     <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white/85">
                       <Stethoscope className="h-3.5 w-3.5" />
@@ -446,7 +446,7 @@ export function MedistoryIDScanView() {
                   ) : (
                     <Link
                       to={loginUrl}
-                      className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#3E2ECF] shadow hover:bg-white/95"
+                      className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 min-h-[42px] text-xs font-bold text-[#3E2ECF] shadow hover:bg-white/95 whitespace-normal text-center"
                     >
                       Doctor Sign In / Continue with Google
                       <ArrowRight className="h-4 w-4" />

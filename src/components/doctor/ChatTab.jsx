@@ -106,8 +106,8 @@ export function ChatTab({
   }, [loadingHistory, initialQuestion])
 
   return (
-    <div className="space-y-4">
-      <section className="daylight-lavender-card relative overflow-hidden p-5 space-y-3">
+    <div className="space-y-4 min-w-0 max-w-full">
+      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 space-y-3 min-w-0">
         <DaylightWaveBackdrop variant="lavender" />
         <div className="relative z-10 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-secondary-navy">
           <Sparkles className="h-4 w-4 text-[#1525A8]" />
@@ -120,7 +120,7 @@ export function ChatTab({
               type="button"
               disabled={sending}
               onClick={() => sendQuestion(sq)}
-              className="w-full sm:w-auto rounded-[18px] sm:rounded-full bg-white/85 backdrop-blur-sm px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-primary-navy shadow-card hover:bg-white hover:shadow-pill transition-[background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none text-left"
+              className="w-full sm:w-auto max-w-full rounded-[18px] sm:rounded-full bg-white/85 backdrop-blur-sm px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-[36px] text-xs font-medium text-primary-navy shadow-card hover:bg-white hover:shadow-pill transition-[background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none text-left break-anywhere"
             >
               {sq}
             </button>
@@ -128,7 +128,7 @@ export function ChatTab({
         </div>
       </section>
 
-      <section className="daylight-card p-6 space-y-5">
+      <section className="daylight-card p-4 sm:p-6 space-y-5 min-w-0 overflow-hidden">
         {loadingHistory ? (
           <LoadingSkeleton rows={3} />
         ) : error ? (
@@ -148,16 +148,16 @@ export function ChatTab({
             {messages.map((msg) =>
               msg.sender === 'doctor' ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-xl rounded-[20px] rounded-br-md bg-[#1525A8] px-5 py-3 text-sm text-[#F6F2DF] shadow-pill">
+                  <div className="max-w-[min(100%,36rem)] min-w-0 rounded-[20px] rounded-br-md bg-[#1525A8] px-4 sm:px-5 py-3 text-sm text-[#F6F2DF] shadow-pill break-anywhere">
                     {msg.content?.text}
                   </div>
                 </div>
               ) : (
                 <div
                   key={msg.id}
-                  className="rounded-[22px] rounded-bl-md bg-[#F4F2FE]/90 p-5 space-y-3 text-sm shadow-[0_8px_22px_rgba(92,88,178,0.08)]"
+                  className="min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-bl-md bg-[#F4F2FE]/90 p-4 sm:p-5 space-y-3 text-sm shadow-[0_8px_22px_rgba(92,88,178,0.08)]"
                 >
-                  <p className="font-semibold text-primary-navy leading-relaxed">
+                  <p className="font-semibold text-primary-navy leading-relaxed break-anywhere">
                     {msg.content?.direct_answer}
                   </p>
 
@@ -202,9 +202,9 @@ export function ChatTab({
                           onClick={() =>
                             onOpenDocument(cit.document_id, cit.source_page, cit.bbox, cit.source_text)
                           }
-                          className="btn-ios-soft px-3.5 py-1.5 min-h-[32px]"
+                          className="btn-ios-soft max-w-full px-3.5 py-1.5 min-h-[40px] whitespace-normal"
                         >
-                          <span>
+                          <span className="filename-text text-left">
                             {cit.citation_label ||
                               `${cit.document_filename} · ${cit.document_date || 'date unknown'} · p.${cit.source_page}`}
                           </span>
@@ -230,7 +230,7 @@ export function ChatTab({
             e.preventDefault()
             sendQuestion()
           }}
-          className="flex items-center gap-2.5 pt-2"
+          className="flex items-center gap-2.5 pt-2 min-w-0"
         >
           <input
             type="text"

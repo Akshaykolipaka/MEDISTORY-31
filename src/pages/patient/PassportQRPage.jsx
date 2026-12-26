@@ -162,7 +162,7 @@ export function PassportQRPage() {
                     {medistoryUrl ? (
                       <QRCodeSVG
                         value={medistoryUrl}
-                        size={204}
+                        size={180}
                         level="M"
                         fgColor="#242254"
                         bgColor="#FFFFFF"

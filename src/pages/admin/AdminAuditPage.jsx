@@ -86,8 +86,8 @@ export function AdminAuditPage() {
           }}
           className="daylight-card p-4 space-y-3"
         >
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[220px]">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 min-w-0">
+            <div className="relative flex-1 min-w-0 w-full">
               <Search className="h-4 w-4 text-muted-slate absolute left-4 top-3.5" />
               <input
                 type="search"
@@ -95,14 +95,14 @@ export function AdminAuditPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search actor, target, or details..."
-                className="w-full rounded-full bg-white/90 pl-10 pr-4 py-2.5 text-sm shadow-card"
+                className="w-full min-w-0 rounded-full bg-white/90 pl-10 pr-4 py-2.5 min-h-[42px] text-sm shadow-card"
               />
             </div>
             <select
               aria-label="Filter by action type"
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
-              className="input-ios min-w-[160px]"
+              className="input-ios w-full sm:w-auto sm:min-w-[160px]"
             >
               {ACTION_TYPES.map((item) => (
                 <option key={item.id || 'all'} value={item.id}>
@@ -111,8 +111,8 @@ export function AdminAuditPage() {
               ))}
             </select>
           </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-end gap-3 min-w-0">
+            <div className="min-w-0">
               <label htmlFor="audit-from" className="block text-xs font-medium text-ink mb-1">
                 From
               </label>
@@ -121,10 +121,10 @@ export function AdminAuditPage() {
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="input-ios"
+                className="input-ios w-full"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label htmlFor="audit-to" className="block text-xs font-medium text-ink mb-1">
                 To
               </label>
@@ -133,17 +133,17 @@ export function AdminAuditPage() {
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="input-ios"
+                className="input-ios w-full"
               />
             </div>
-            <button type="submit" className="btn-ios-primary px-6">
+            <button type="submit" className="btn-ios-primary w-full sm:w-auto px-6">
               Filter
             </button>
             <button
               type="button"
               onClick={handleExport}
               disabled={exporting}
-              className="btn-ios-secondary px-5"
+              className="btn-ios-secondary w-full sm:w-auto px-5"
             >
               <Download className="h-4 w-4" />
               {exporting ? 'Exporting...' : 'Export CSV'}
@@ -165,15 +165,15 @@ export function AdminAuditPage() {
           <div className="daylight-card overflow-hidden">
             <div className="divide-y divide-soft-lavender/45">
               {logs.map((row) => (
-                <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 hover:bg-warm-canvas/60 text-sm">
-                  <div className="space-y-0.5">
-                    <p className="font-mono text-xs font-semibold text-primary-navy">{row.action}</p>
-                    <p className="text-xs text-muted-slate">
+                <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 hover:bg-warm-canvas/60 text-sm min-w-0">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="font-mono text-xs font-semibold text-primary-navy break-anywhere">{row.action}</p>
+                    <p className="text-xs text-muted-slate break-anywhere">
                       {row.actor?.full_name || 'System'} ({row.actor?.role || 'public'}) · {row.resource_type}
                       {row.resource_id ? ` (${row.resource_id.slice(0, 8)})` : ''}
                     </p>
                   </div>
-                  <span className="text-xs text-muted-slate whitespace-nowrap">
+                  <span className="text-xs text-muted-slate break-anywhere">
                     {new Date(row.created_at).toLocaleString()}
                   </span>
                 </div>

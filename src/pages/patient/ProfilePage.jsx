@@ -43,9 +43,9 @@ export function ProfilePage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pale-lavender text-secondary-navy">
               <UserCheck className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="font-display text-lg font-bold text-primary-navy">{patient?.full_name}</h2>
-              <p className="text-xs text-muted-slate">{profile?.email}</p>
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-bold text-primary-navy break-anywhere">{patient?.full_name}</h2>
+              <p className="text-xs text-muted-slate filename-text">{profile?.email}</p>
             </div>
           </div>
           <dl className="relative z-10 grid gap-4 sm:grid-cols-2 text-sm">

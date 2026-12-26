@@ -37,7 +37,7 @@ import { CustomCursor } from './components/ui/CustomCursor'
 
 function PublicVideoLayout() {
   return (
-    <div className="relative min-h-screen overflow-x-hidden">
+    <div className="relative min-h-screen overflow-x-clip">
       <HeroVideoBackdrop />
       <Outlet />
     </div>

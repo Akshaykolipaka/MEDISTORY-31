@@ -57,7 +57,7 @@ export function PatientDirectoryPage() {
       <div className="space-y-4">
         <div className="daylight-lavender-card relative overflow-hidden p-5 flex flex-wrap items-center justify-between gap-3">
           <DaylightWaveBackdrop variant="lavender" />
-          <div className="relative z-10 flex-1 min-w-[220px] max-w-sm">
+          <div className="relative z-10 flex-1 min-w-0 w-full sm:min-w-[220px] max-w-sm">
             <Search className="h-4 w-4 text-muted-slate absolute left-4 top-3.5" />
             <input
               type="search"

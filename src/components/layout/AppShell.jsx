@@ -115,9 +115,9 @@ export function AppShell({ title, subtitle, navItems = [], children }) {
         )}
 
         {/* Main Content */}
-        <div className="flex-1 min-w-0 flex flex-col">
+        <div className="flex-1 min-w-0 max-w-full flex flex-col">
           <header className="no-print px-4 sm:px-6 pt-[max(1.1rem,env(safe-area-inset-top))] pb-3">
-            <div className="flex items-center gap-3 min-w-0 border-b border-[#DCD5B9] pb-3.5">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 border-b border-[#DCD5B9] pb-3.5">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -127,10 +127,10 @@ export function AppShell({ title, subtitle, navItems = [], children }) {
                 <Menu className="h-5 w-5" />
               </button>
               <div className="flex-1 min-w-0">
-                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1525A8] truncate">
+                <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#1525A8] truncate">
                   {title}
                 </h1>
-                {subtitle && <p className="text-xs sm:text-sm text-[#535775] truncate mt-0.5">{subtitle}</p>}
+                {subtitle && <p className="text-xs sm:text-sm text-[#535775] line-clamp-2 sm:truncate mt-0.5">{subtitle}</p>}
               </div>
               <div className="ml-auto flex items-center gap-2 shrink-0">
                 <VoiceTriggerButton />
@@ -139,8 +139,8 @@ export function AppShell({ title, subtitle, navItems = [], children }) {
             </div>
           </header>
 
-          <main className="flex-1 px-4 sm:px-6 py-3 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-            <div key={location.pathname} ref={mainContentRef} className="mx-auto max-w-6xl route-panel-enter">
+          <main className="flex-1 min-w-0 max-w-full px-4 sm:px-6 py-3 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+            <div key={location.pathname} ref={mainContentRef} className="mx-auto max-w-6xl min-w-0 w-full route-panel-enter">
               {verificationNotice && (
                 <div
                   role="status"

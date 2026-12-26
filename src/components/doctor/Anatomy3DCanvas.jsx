@@ -282,7 +282,7 @@ export function Anatomy3DCanvas({
       data-anatomy-model="anatomy-studio"
       data-anatomy-sex={sex}
       data-cursor="Drag 3D"
-      className="relative mx-auto w-full min-w-0 max-w-full h-[440px] sm:h-[520px] rounded-2xl border border-[#D4CCA8] bg-[#EAE2C8] shadow-[0_18px_44px_rgba(17,22,58,0.12),inset_0_1px_0_rgba(255,255,255,0.65)] overflow-hidden"
+      className="relative mx-auto w-full min-w-0 max-w-full h-[min(440px,78vw)] sm:h-[520px] rounded-2xl border border-[#D4CCA8] bg-[#EAE2C8] shadow-[0_18px_44px_rgba(17,22,58,0.12),inset_0_1px_0_rgba(255,255,255,0.65)] overflow-hidden"
     >
       <style>{ANATOMY_STUDIO_SCENE_CSS}</style>
 

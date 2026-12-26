@@ -11,8 +11,8 @@ export function LoginPage() {
   const initialRole = ['patient', 'doctor', 'admin'].includes(roleParam) ? roleParam : 'doctor'
 
   return (
-    <div className="relative z-10 min-h-screen flex items-start sm:items-center justify-center px-4 pt-12 pb-10 sm:py-10">
-      <div className="w-full max-w-md rounded-[24px] border border-[#DCD5B9] bg-[#FFFDF5] p-7 sm:p-8 shadow-[0_18px_46px_-18px_rgba(17,22,58,0.22)] space-y-6">
+    <div className="relative z-10 min-h-screen flex items-start sm:items-center justify-center px-4 pt-12 pb-10 sm:py-10 overflow-x-clip">
+      <div className="w-full max-w-md min-w-0 rounded-[24px] border border-[#DCD5B9] bg-[#FFFDF5] p-5 sm:p-8 shadow-[0_18px_46px_-18px_rgba(17,22,58,0.22)] space-y-6">
         <div className="flex items-center justify-between gap-3">
           <Link to="/" data-cursor="Home" className="inline-flex items-center">
             <MedistoryLogo size="md" />
