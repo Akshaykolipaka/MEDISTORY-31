@@ -9,6 +9,7 @@ from app.core.audit import write_audit_log
 from app.core.auth import AuthenticatedUser, get_current_user, get_supabase_admin
 from app.core.security import AppError
 from app.services.analyzers import run_deterministic_analyzers
+from app.services.clinical_scope import filter_clinical_facts
 from app.services.normalizer import normalize_date_and_precision, normalize_fact_name, normalize_unit
 from app.services.summary_dossier_service import build_and_store_patient_dossier
 
@@ -50,7 +51,15 @@ def list_patient_facts(
         query = query.eq("document_id", validate_uuid(document_id, "document_id"))
 
     resp = query.execute()
-    return {"items": resp.data or []}
+    docs = (
+        sb.table("medical_documents")
+        .select("id, processing_status")
+        .eq("patient_id", patient["id"])
+        .execute()
+        .data
+        or []
+    )
+    return {"items": filter_clinical_facts(resp.data or [], docs)}
 
 
 @router.patch("/facts/{fact_id}")

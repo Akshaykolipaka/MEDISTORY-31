@@ -8,6 +8,7 @@ import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DocumentViewerModal } from '../../components/doctor/DocumentViewerModal'
 import { TimelineAnatomySync } from '../../components/doctor/TimelineAnatomySync'
 import { useOpenPatientScope } from '../../hooks/useOpenPatientScope'
+import { filterFactsFromProcessedDocuments } from '../../lib/clinicalScope'
 
 export function MyHistoryPage() {
   const navigate = useNavigate()
@@ -32,17 +33,20 @@ export function MyHistoryPage() {
         missing_items: ins.missing_items || [],
       })
       if (Array.isArray(res.facts) && res.facts.length > 0) {
-        setFacts(res.facts)
+        setFacts(filterFactsFromProcessedDocuments(res.facts, res.documents || []))
       } else if (res.patient?.id) {
         const tl = await apiRequest(`/patients/${res.patient.id}/timeline?limit=200`).catch(() => ({}))
         setFacts(
-          [
-            ...(tl.dated || []),
-            ...(tl.date_unknown || []),
-            ...(tl.items || []),
-          ]
-            .filter((item) => item.entry_type === 'fact' || (item.entry_type !== 'visit' && item.category))
-            .map((item) => item.fact || item)
+          filterFactsFromProcessedDocuments(
+            [
+              ...(tl.dated || []),
+              ...(tl.date_unknown || []),
+              ...(tl.items || []),
+            ]
+              .filter((item) => item.entry_type === 'fact' || (item.entry_type !== 'visit' && item.category))
+              .map((item) => item.fact || item),
+            res.documents || []
+          )
         )
       }
     } catch (err) {

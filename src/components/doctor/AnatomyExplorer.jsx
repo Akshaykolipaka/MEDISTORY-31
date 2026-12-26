@@ -28,6 +28,7 @@ import { CLINICAL_BODY_REGIONS } from '../../lib/timelineAnatomy'
 import { recommendedLayerForRegion } from '../../lib/anatomyHighlightMatcher'
 import { SlidingToggle } from '../ui/SlidingToggle'
 import { Anatomy3DCanvas } from './Anatomy3DCanvas'
+import { formatProcessedReportLabel } from '../../lib/clinicalScope'
 
 const GENDER_LABELS = {
   female: 'Female',
@@ -192,7 +193,7 @@ export function AnatomyExplorer({
           : 'Default model'
 
   const statusSubtitle = readiness.ready
-    ? `Interactive 3D Clinical Atlas · ${readiness.processedCount} processed report${readiness.processedCount === 1 ? '' : 's'}`
+    ? `Interactive 3D Clinical Atlas · ${formatProcessedReportLabel(readiness.processedCount, readiness.totalCount)}`
     : readiness.pendingCount > 0
       ? `Interactive 3D Clinical Atlas · ${readiness.pendingCount} report${readiness.pendingCount === 1 ? '' : 's'} processing`
       : 'Interactive 3D Clinical Atlas · No uploaded reports yet'

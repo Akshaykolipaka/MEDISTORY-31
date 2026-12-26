@@ -5,6 +5,7 @@ import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../ui/States'
 import { SlidingToggle } from '../ui/SlidingToggle'
+import { formatMedicationDose } from '../../lib/medicationDose'
 
 export function ContradictionSeverityPill({ signal, severity, status }) {
   if (signal === 'green' || status === 'resolved' || status === 'reviewed') {
@@ -85,7 +86,7 @@ export function ContradictionCard({
                 )}
               </div>
               <p className="text-ink font-semibold">
-                {fact.name} {fact.dosage || fact.value ? `· ${fact.dosage || `${fact.value} ${fact.unit || ''}`}` : ''}
+                {fact.name} {fact.dosage || fact.value ? `· ${formatMedicationDose(fact.dosage, fact.unit, fact.value)}` : ''}
               </p>
               <p className="text-muted-slate">Date: {fact.event_date || 'Date unknown'}</p>
             </div>

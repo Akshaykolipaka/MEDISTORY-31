@@ -130,13 +130,50 @@ def verify_auth_token(token: str, settings: Settings) -> dict:
     return verify_supabase_token(token, settings)
 
 
+def normalize_email(email: Optional[str]) -> str:
+    return (email or "").strip().lower()
+
+
+def emails_equal(left: Optional[str], right: Optional[str]) -> bool:
+    a = normalize_email(left)
+    b = normalize_email(right)
+    return bool(a) and a == b
+
+
+def escape_like_pattern(value: str) -> str:
+    """Escape SQL LIKE wildcards so '_' and '%' are matched literally."""
+    return (value or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def firebase_email_is_verified(claims: dict) -> bool:
+    return claims.get("email_verified") is True
+
+
+def lookup_profile_by_email(sb: Client, email: str, columns: str = "id") -> Optional[dict]:
+    """Case-insensitive exact email match. Never treat '_' or '%' as wildcards."""
+    clean_email = normalize_email(email)
+    if not clean_email:
+        return None
+    resp = (
+        sb.table("profiles")
+        .select(columns)
+        .ilike("email", escape_like_pattern(clean_email))
+        .limit(5)
+        .execute()
+    )
+    for row in resp.data or []:
+        if emails_equal(row.get("email"), clean_email):
+            return row
+    return None
+
+
 def ensure_supabase_auth_uuid(email: str, full_name: str = "") -> str:
     """Find or provision a Supabase auth.users UUID matching an authenticated Firebase email."""
     sb = get_supabase_admin()
-    clean_email = email.strip().lower()
-    existing_prof = sb.table("profiles").select("id").ilike("email", clean_email).limit(1).execute()
-    if existing_prof.data:
-        return existing_prof.data[0]["id"]
+    clean_email = normalize_email(email)
+    existing_prof = lookup_profile_by_email(sb, clean_email, "id, email")
+    if existing_prof:
+        return existing_prof["id"]
 
     # Check auth.users in case profile wasn't synced yet
     for u in sb.auth.admin.list_users():
@@ -172,18 +209,15 @@ def get_current_user(
     )
 
     if claims.get("provider") == "firebase":
-        email = (claims.get("email") or "").strip().lower()
+        email = normalize_email(claims.get("email"))
         if not email:
             raise AppError(401, "UNAUTHORIZED", "Firebase token missing verified email")
+        if not firebase_email_is_verified(claims):
+            raise AppError(401, "EMAIL_NOT_VERIFIED", "Verify your email before accessing clinical records")
 
         def _firebase_select(columns: str):
-            return (
-                sb.table("profiles")
-                .select(columns)
-                .ilike("email", email)
-                .limit(1)
-                .execute()
-            )
+            matched = lookup_profile_by_email(sb, email, columns)
+            return type("Resp", (), {"data": [matched] if matched else []})()
 
         resp = execute_with_verification_fallback(
             lambda: _firebase_select(PROFILE_COLUMNS),

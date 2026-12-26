@@ -31,6 +31,7 @@ export function evaluateAnatomyReadiness({
       docs.some(
         (d) =>
           d &&
+          d.processing_status !== 'failed' &&
           ((typeof d.document_summary === 'string' && d.document_summary.trim().length > 0) ||
             (Array.isArray(d.affected_body_parts) && d.affected_body_parts.length > 0))
       )
@@ -66,6 +67,7 @@ export function evaluateAnatomyReadiness({
     processedCount: doneCount,
     pendingCount,
     failedCount,
+    totalCount: docs ? docs.length : 0,
     hasFacts: Array.isArray(facts) && facts.length > 0,
   }
 }

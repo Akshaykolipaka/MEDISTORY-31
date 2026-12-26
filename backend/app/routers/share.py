@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.rate_limit import enforce_share_rate_limit
 from app.core.security import AppError
 from app.core.verification import ensure_doctor_verified
+from app.services.clinical_scope import filter_clinical_facts, filter_processed_documents
 
 router = APIRouter(tags=["passport-share"])
 
@@ -82,9 +83,17 @@ def build_emergency_passport_data(patient: dict) -> dict:
     """Build MedistoryID summary data for a patient (no raw PDFs or full document pages)."""
     sb = get_supabase_admin()
     pid = patient["id"]
+    docs = (
+        sb.table("medical_documents")
+        .select("id, processing_status")
+        .eq("patient_id", pid)
+        .execute()
+        .data
+        or []
+    )
     facts = (
         sb.table("medical_facts")
-        .select("category, name, normalized_name, dosage, frequency, event_date")
+        .select("category, name, normalized_name, dosage, frequency, event_date, document_id")
         .eq("patient_id", pid)
         .neq("verification_status", "rejected")
         .order("event_date", desc=True)
@@ -92,6 +101,8 @@ def build_emergency_passport_data(patient: dict) -> dict:
         .data
         or []
     )
+    facts = filter_clinical_facts(facts, docs)
+    docs = filter_processed_documents(docs)
 
     conditions = []
     seen_cond = set()

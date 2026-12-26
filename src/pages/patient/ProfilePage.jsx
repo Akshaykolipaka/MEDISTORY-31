@@ -6,7 +6,6 @@ import { useAuth } from '../../context/AuthContext'
 import { DatePicker } from '../../components/ui/DatePicker'
 import { useToast } from '../../context/ToastContext'
 import { apiRequest } from '../../lib/api'
-import { supabase } from '../../lib/supabase'
 import { ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
 
@@ -68,27 +67,11 @@ export function ProfilePage() {
     }
     try {
       let updatedPatient = null
-      try {
-        const res = await apiRequest('/me/patient', {
-          method: 'PATCH',
-          body: payload,
-        })
-        updatedPatient = res?.patient || { ...patient, ...payload }
-      } catch (apiErr) {
-        // Fallback to direct Supabase update if backend deploy is still propagating
-        if (supabase && patient?.id && (apiErr?.status === 404 || apiErr?.status === 405)) {
-          const { data, error: sbErr } = await supabase
-            .from('patients')
-            .update(payload)
-            .eq('id', patient.id)
-            .select()
-            .single()
-          if (sbErr) throw apiErr
-          updatedPatient = data || { ...patient, ...payload }
-        } else {
-          throw apiErr
-        }
-      }
+      const res = await apiRequest('/me/patient', {
+        method: 'PATCH',
+        body: payload,
+      })
+      updatedPatient = res?.patient || { ...patient, ...payload }
       setPatient(updatedPatient)
       syncForm(updatedPatient)
       setEditing(false)

@@ -4,6 +4,7 @@ import { firebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { supabase } from '../lib/supabase'
 import { apiRequest } from '../lib/api'
 import { hasPendingOauthIntent } from '../lib/backendWarmup'
+import { authUserId, shouldClearStaleProfile, shouldReloadProfileOnAuthEvent } from '../lib/sessionIdentity'
 import { useToast } from './ToastContext'
 
 const AuthContext = createContext(null)
@@ -21,6 +22,7 @@ export function AuthProvider({ children }) {
   const idleTimerRef = useRef(null)
   const inFlightRef = useRef({ token: null, promise: null })
   const initialAuthEventRef = useRef(true)
+  const activeUserIdRef = useRef(null)
 
   const applyProfile = useCallback((me) => {
     if (!me) return null
@@ -81,6 +83,7 @@ export function AuthProvider({ children }) {
       setProfileLoading(false)
       setHandoffActive(false)
       setHandoffCaption('')
+      activeUserIdRef.current = null
       if (reason === 'idle') {
         toast.info('Signed out after 15 minutes of inactivity.')
       }
@@ -98,6 +101,7 @@ export function AuthProvider({ children }) {
       setProfileLoading(false)
       setHandoffActive(false)
       setHandoffCaption('')
+      activeUserIdRef.current = null
       setLoading(false)
     }
 
@@ -111,13 +115,27 @@ export function AuthProvider({ children }) {
             try {
               const token = await fbUser.getIdToken()
               if (!active) return
+              const nextUserId = fbUser.uid
+              const previousUserId = activeUserIdRef.current
+              if (shouldClearStaleProfile(previousUserId, nextUserId)) {
+                setProfile(null)
+                setProfileError(null)
+              }
+              activeUserIdRef.current = nextUserId
               setSession({ user: fbUser, access_token: token, provider: 'firebase' })
               // Unblock the UI as soon as Firebase has a session. Profile loads in the background
               // on session restore. Fresh Google/email sign-in hydrates from /auth/onboard or
               // an explicit refreshProfile so we do not double-fetch /me during the handoff.
               setLoading(false)
               // Google redirect returns to /signin with a pending intent; onboard owns profile hydration.
-              if (isInitialAuthEvent && !hasPendingOauthIntent()) {
+              if (
+                shouldReloadProfileOnAuthEvent({
+                  previousUserId,
+                  nextUserId,
+                  isInitialAuthEvent,
+                  hasPendingOauth: hasPendingOauthIntent(),
+                })
+              ) {
                 void loadBackendProfile(token)
               }
             } catch (_err) {
@@ -131,10 +149,24 @@ export function AuthProvider({ children }) {
             const { data } = await supabase.auth.getSession()
             if (!active) return
             const sbSession = data?.session || null
+            const nextUserId = authUserId(sbSession)
+            const previousUserId = activeUserIdRef.current
+            if (shouldClearStaleProfile(previousUserId, nextUserId)) {
+              setProfile(null)
+              setProfileError(null)
+            }
+            activeUserIdRef.current = nextUserId
             setSession(sbSession)
             setLoading(false)
             if (sbSession?.access_token) {
-              if (isInitialAuthEvent) {
+              if (
+                shouldReloadProfileOnAuthEvent({
+                  previousUserId,
+                  nextUserId,
+                  isInitialAuthEvent,
+                  hasPendingOauth: false,
+                })
+              ) {
                 void loadBackendProfile(sbSession.access_token)
               }
             } else {
@@ -165,6 +197,12 @@ export function AuthProvider({ children }) {
     // Keep Supabase subscription synchronous for invite/reset links
     const { data: sbListener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       if (firebaseAuth.currentUser) return
+      const nextUserId = authUserId(newSession)
+      if (shouldClearStaleProfile(activeUserIdRef.current, nextUserId) || !newSession) {
+        setProfile(null)
+        setProfileError(null)
+      }
+      activeUserIdRef.current = nextUserId
       setSession(newSession)
       if (!newSession) {
         setProfile(null)

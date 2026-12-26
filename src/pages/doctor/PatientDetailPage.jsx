@@ -438,7 +438,7 @@ export function PatientDetailPage() {
               ) : (
                 <>
                   <LabTrendChart
-                    labs={(patientFacts || []).filter((f) => f.category === 'lab' || f.category === 'observation')}
+                    labs={(patientFacts || []).filter((f) => f.category === 'lab' || f.category === 'observation' || f.category === 'vital')}
                   />
                 </>
               )}

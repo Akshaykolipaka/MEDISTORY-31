@@ -63,6 +63,8 @@ def onboard_authenticated_user(
         email = (claims.get("email") or "").strip().lower()
         if not email:
             raise AppError(401, "UNAUTHORIZED", "Firebase token missing email")
+        if claims.get("email_verified") is not True:
+            raise AppError(401, "EMAIL_NOT_VERIFIED", "Verify your email before accessing clinical records")
         display_name = (body.full_name or claims.get("name") or email.split("@")[0]).strip()
         user_id = ensure_supabase_auth_uuid(email, display_name)
     else:

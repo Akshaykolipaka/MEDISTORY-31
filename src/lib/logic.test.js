@@ -106,6 +106,17 @@ import {
 } from './uploadReview.js'
 import { alreadyProcessed, shouldConfirmIdentity } from './processStatus.js'
 import { uniqueDocumentCitations } from './citations.js'
+import { formatMedicationDose } from './medicationDose.js'
+import {
+  countProcessedReports,
+  filterFactsFromProcessedDocuments,
+  formatProcessedReportLabel,
+} from './clinicalScope.js'
+import {
+  shouldClearStaleProfile,
+  shouldReloadProfileOnAuthEvent,
+  shouldResetPatientScope,
+} from './sessionIdentity.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -154,6 +165,7 @@ test('evaluateAnatomyReadiness gates strictly on processed reports', () => {
     processedCount: 0,
     pendingCount: 0,
     failedCount: 0,
+    totalCount: 0,
     hasFacts: true,
   })
   assert.deepEqual(
@@ -168,6 +180,7 @@ test('evaluateAnatomyReadiness gates strictly on processed reports', () => {
       processedCount: 0,
       pendingCount: 1,
       failedCount: 1,
+      totalCount: 2,
       hasFacts: false,
     }
   )
@@ -183,6 +196,7 @@ test('evaluateAnatomyReadiness gates strictly on processed reports', () => {
       processedCount: 1,
       pendingCount: 1,
       failedCount: 0,
+      totalCount: 2,
       hasFacts: false,
     }
   )
@@ -1362,6 +1376,7 @@ import {
   buildYearHistorySummary,
 } from './yearHistorySummary.js'
 
+
 test('buildYearOptions spans earliest disease/report year up to currentYear', () => {
   const documents = [
     { id: 'doc-2026', filename: 'Knee_Ortho_Rx.pdf', document_date: '2026-04-12' },
@@ -1680,4 +1695,124 @@ test('datePicker: display format is safe and readable', () => {
   assert.equal(formatDisplayDate('2026-12-27'), '27 Dec 2026')
   assert.equal(formatDisplayDate('2026-13-01'), '')
   assert.equal(formatDisplayDate(''), '')
+})
+
+test('formatMedicationDose never repeats a unit already present in dosage or value', () => {
+  assert.equal(formatMedicationDose('500 mg', 'mg'), '500 mg')
+  assert.equal(formatMedicationDose('60,000 IU', 'IU'), '60,000 IU')
+  assert.equal(formatMedicationDose('500 mg mg', 'mg'), '500 mg')
+  assert.equal(formatMedicationDose('400', 'mg'), '400 mg')
+  assert.equal(formatMedicationDose('', 'mg', '5 mg'), '5 mg')
+  assert.equal(formatMedicationDose('5 mg', '', '5 mg'), '5 mg')
+})
+
+test('extractConsultedDoctors stops at sentence boundaries and drops trailing clinical words', () => {
+  const doctors = extractConsultedDoctors({
+    facts: [],
+    documents: [
+      {
+        id: 'doc-k',
+        filename: 'ortho.pdf',
+        document_date: '2026-04-12',
+        processing_status: 'done',
+        document_summary: 'Dr. Karthik Murthy. Diagnosis of peripheral neuropathy in the left hand.',
+      },
+      {
+        id: 'doc-s',
+        filename: 'hand.pdf',
+        document_date: '2026-05-01',
+        processing_status: 'done',
+        document_summary: 'Seen by Dr. Sandeep Verma. Hand X-ray advised.',
+      },
+    ],
+  })
+  assert.deepEqual(
+    doctors.map((d) => d.doctorName).sort(),
+    ['Dr. Karthik Murthy', 'Dr. Sandeep Verma']
+  )
+})
+
+test('lab trend series plots systolic and diastolic blood pressure and skips imaging findings', () => {
+  const series = buildLabTrendSeries([
+    { name: 'Blood Pressure', value: '144/90', unit: 'mmHg', event_date: '2026-01-10', category: 'vital' },
+    { name: 'Blood Pressure', value: '122/78', unit: 'mmHg', event_date: '2026-06-02', category: 'vital' },
+    { name: 'HbA1c', value: '8.1', unit: '%', event_date: '2026-01-10', category: 'lab' },
+    { name: 'HbA1c', value: '7.4', unit: '%', event_date: '2026-06-02', category: 'lab' },
+    {
+      name: 'Left Hand X-ray',
+      value: 'No acute fracture',
+      event_date: '2026-01-10',
+      category: 'observation',
+    },
+    {
+      name: 'Left Hand X-ray',
+      value: 'Healing fracture',
+      event_date: '2026-06-02',
+      category: 'observation',
+    },
+  ])
+  const bp = series.find((item) => item.key === 'blood pressure')
+  assert.ok(bp)
+  assert.equal(bp.kind, 'blood_pressure')
+  assert.equal(bp.points[0].systolic, 144)
+  assert.equal(bp.points[0].diastolic, 90)
+  assert.equal(bp.points[1].systolic, 122)
+  assert.equal(bp.points[1].diastolic, 78)
+  assert.equal(bp.points[0].label, '144/90 mmHg')
+  assert.equal(series.some((item) => /x-ray/i.test(item.name)), false)
+  assert.equal(series.find((item) => item.key === 'hba1c').points.length, 2)
+})
+
+test('clinical views exclude facts and summaries from failed documents and report processed vs total counts', () => {
+  const documents = [
+    { id: 'done-1', processing_status: 'done', document_summary: 'Dr. Ananya Sharma reviewed labs.' },
+    { id: 'fail-1', processing_status: 'failed', document_summary: 'Dr. Hidden Failed extracted Metformin.' },
+    { id: 'done-2', processing_status: 'done' },
+  ]
+  const facts = [
+    { id: 'f-done', document_id: 'done-1', category: 'medication', name: 'Metformin', dosage: '500 mg', unit: 'mg' },
+    { id: 'f-fail', document_id: 'fail-1', category: 'medication', name: 'FailedDrug', dosage: '10 mg', unit: 'mg' },
+  ]
+  const scoped = filterFactsFromProcessedDocuments(facts, documents)
+  assert.deepEqual(scoped.map((f) => f.id), ['f-done'])
+  const tablets = extractTabletsUsed({ facts, documents })
+  assert.deepEqual(tablets.map((t) => t.name), ['Metformin'])
+  const doctors = extractConsultedDoctors({ facts, documents })
+  assert.deepEqual(doctors.map((d) => d.doctorName), ['Dr. Ananya Sharma'])
+  assert.deepEqual(countProcessedReports(documents), { processedCount: 2, totalCount: 3, failedCount: 1 })
+  assert.equal(formatProcessedReportLabel(2, 3), '2 processed reports of 3')
+  assert.equal(formatProcessedReportLabel(1, 1), '1 processed report')
+})
+
+test('account switching clears stale profile and patient scope instead of reusing the previous identity', () => {
+  assert.equal(shouldClearStaleProfile('user-a', 'user-b'), true)
+  assert.equal(shouldClearStaleProfile('user-a', 'user-a'), false)
+  assert.equal(shouldClearStaleProfile(null, 'user-b'), false)
+  assert.equal(
+    shouldReloadProfileOnAuthEvent({
+      previousUserId: 'user-a',
+      nextUserId: 'user-b',
+      isInitialAuthEvent: false,
+    }),
+    true
+  )
+  assert.equal(
+    shouldReloadProfileOnAuthEvent({
+      previousUserId: null,
+      nextUserId: 'user-b',
+      isInitialAuthEvent: false,
+    }),
+    true
+  )
+  assert.equal(
+    shouldReloadProfileOnAuthEvent({
+      previousUserId: null,
+      nextUserId: 'user-a',
+      isInitialAuthEvent: true,
+      hasPendingOauth: true,
+    }),
+    false
+  )
+  assert.equal(shouldResetPatientScope('profile-a', 'profile-b'), true)
+  assert.equal(shouldResetPatientScope('profile-a', 'profile-a'), false)
 })

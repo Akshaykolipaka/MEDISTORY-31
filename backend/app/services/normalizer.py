@@ -268,6 +268,67 @@ def normalize_unit(unit: Optional[str]) -> Optional[str]:
     return UNIT_ALIASES.get(u.lower(), u)
 
 
+_DOSE_UNIT = r"(?:mg|mcg|µg|ug|g|ml|iu|units?|mmhg|meq|tablet?s?|tabs?|caps?(?:ule)?s?)"
+_REPEATED_UNIT = re.compile(rf"\b({_DOSE_UNIT})(?:\s+\1)+\b", re.I)
+_DOSE_WITH_UNIT = re.compile(rf"^(\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*({_DOSE_UNIT})$", re.I)
+
+
+def collapse_repeated_units(text: Optional[str]) -> Optional[str]:
+    if text is None:
+        return None
+    cleaned = re.sub(r"\s+", " ", str(text).strip())
+    if not cleaned:
+        return None
+    previous = None
+    while previous != cleaned:
+        previous = cleaned
+        cleaned = _REPEATED_UNIT.sub(r"\1", cleaned)
+    return cleaned
+
+
+def text_contains_unit(text: Optional[str], unit: Optional[str]) -> bool:
+    hay = (text or "").strip()
+    needle = (unit or "").strip()
+    if not hay or not needle:
+        return False
+    return bool(re.search(rf"(^|\s|/){re.escape(needle)}(\s|$|[.,;])", hay, re.I))
+
+
+def normalize_medication_dose_fields(
+    dosage: Optional[str],
+    unit: Optional[str],
+    value: Optional[str] = None,
+) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Keep a single unit on stored medication rows.
+
+    Extractors often put '500 mg' in dosage while also setting unit='mg'. Persist the
+    numeric strength in dosage and the canonical unit separately so displays that join
+    the two fields cannot produce '500 mg mg'.
+    """
+    dosage = collapse_repeated_units(dosage)
+    value = collapse_repeated_units(value)
+    unit = normalize_unit(unit)
+
+    source = dosage or ""
+    match = _DOSE_WITH_UNIT.match(source) if source else None
+    if match:
+        strength = match.group(1)
+        dose_unit = normalize_unit(match.group(2))
+        return strength, dose_unit or unit, value
+
+    if dosage and unit and text_contains_unit(dosage, unit):
+        stripped = re.sub(rf"\s*{re.escape(unit)}\s*$", "", dosage, flags=re.I).strip()
+        if stripped:
+            return stripped, unit, value
+
+    if not dosage and value and unit and text_contains_unit(value, unit) and _DOSE_WITH_UNIT.match(value):
+        match = _DOSE_WITH_UNIT.match(value)
+        if match:
+            return match.group(1), normalize_unit(match.group(2)) or unit, value
+
+    return dosage, unit, value
+
+
 def normalize_date_and_precision(
     raw_date: Optional[str],
     precision: Optional[str],

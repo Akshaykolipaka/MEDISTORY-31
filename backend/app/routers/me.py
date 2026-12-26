@@ -21,6 +21,7 @@ from app.routers.chat import ChatQueryRequest, get_conversation_history
 from app.routers.documents import document_status_payload, store_patient_pdf
 from app.routers.share import build_emergency_passport_data
 from app.services.chat_service import ask_patient_chat
+from app.services.clinical_scope import filter_clinical_facts, report_counts
 from app.services.pdf_pipeline import process_document_sync
 from app.services.summary_dossier_service import (
     build_and_store_patient_dossier,
@@ -99,6 +100,7 @@ def get_my_record(
         .data
         or []
     )
+    facts = filter_clinical_facts(facts, docs)
     visits = (
         sb.table("medical_visits")
         .select("*")
@@ -108,6 +110,8 @@ def get_my_record(
         .data
         or []
     )
+    done_ids = {str(doc["id"]) for doc in docs if str(doc.get("processing_status") or "").lower() == "done"}
+    visits = [visit for visit in visits if not visit.get("document_id") or str(visit.get("document_id")) in done_ids]
     audit = (
         sb.table("audit_logs")
         .select("id, action, resource_type, created_at")
@@ -127,12 +131,14 @@ def get_my_record(
         patient_id=pid,
         request=request,
     )
+    counts = report_counts(docs)
     return {
         "patient": patient,
         "documents": docs,
         "facts": facts,
         "visits": visits,
         "access_audit": audit,
+        "report_counts": counts,
     }
 
 
@@ -423,15 +429,19 @@ def grant_doctor_by_email(
     patient = resolve_self_patient(user)
     sb = get_supabase_admin()
     doc_email = body.doctor_email.strip().lower()
+    from app.core.auth import emails_equal, escape_like_pattern
+
     def _doctor_lookup(columns: str):
-        return (
+        resp = (
             sb.table("profiles")
             .select(columns)
-            .ilike("email", doc_email)
+            .ilike("email", escape_like_pattern(doc_email))
             .eq("role", "doctor")
-            .limit(1)
+            .limit(5)
             .execute()
         )
+        matched = [row for row in (resp.data or []) if emails_equal(row.get("email"), doc_email)]
+        return type("Resp", (), {"data": matched[:1]})()
 
     doc_resp = execute_with_verification_fallback(
         lambda: _doctor_lookup("id, role, full_name, email, specialty, is_active, verification_status"),

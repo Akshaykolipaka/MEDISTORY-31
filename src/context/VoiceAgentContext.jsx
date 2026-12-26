@@ -130,6 +130,7 @@ export function VoiceAgentProvider({ children }) {
   })
   const pipelineRef = useRef(pipeline)
   pipelineRef.current = pipeline
+  const previousProfileIdRef = useRef(profile?.id || null)
 
   // Load available browser SpeechSynthesis voices
   useEffect(() => {
@@ -143,10 +144,20 @@ export function VoiceAgentProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false
-    if (profile?.role !== 'patient') {
+    const previousProfileId = previousProfileIdRef.current
+    previousProfileIdRef.current = profile?.id || null
+    if (previousProfileId && previousProfileId !== (profile?.id || null)) {
+      setSelfPatientId(null)
+      focus.invalidateSnapshot?.()
+      focus.setOpenPatientId?.(null)
+      focus.setSearchResult?.(null)
+      focus.setOrganHotspots?.([])
+    }
+    if (profile?.role !== 'patient' || !profile?.id) {
       setSelfPatientId(null)
       return undefined
     }
+    setSelfPatientId(null)
     apiRequest('/me/record')
       .then((record) => {
         if (!cancelled) setSelfPatientId(record?.patient?.id || null)
@@ -157,7 +168,7 @@ export function VoiceAgentProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [profile?.role])
+  }, [profile?.role, profile?.id])
 
   const stopSpeech = useCallback(() => {
     pipelineRef.current.bargeIn()
