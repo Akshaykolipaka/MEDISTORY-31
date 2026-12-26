@@ -6,7 +6,11 @@ from app.core.auth import get_supabase_admin
 from app.prompts.loader import load_prompt
 from app.services.compare_service import compute_facts_hash
 from app.services.gemini_client import generate_structured_json
-from app.services.summary_dossier_service import cached_summary_if_fresh, patient_data_version
+from app.services.summary_dossier_service import (
+    cached_summary_if_fresh,
+    latest_cached_summary,
+    patient_data_version,
+)
 
 
 class BriefNarrativeSchema(BaseModel):
@@ -14,7 +18,13 @@ class BriefNarrativeSchema(BaseModel):
     cited_fact_ids: list[str] = Field(default_factory=list)
 
 
-def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = False) -> dict:
+def get_or_generate_patient_brief(
+    patient_id: str,
+    force_regenerate: bool = False,
+    *,
+    incremental: bool = False,
+    new_document_id: str | None = None,
+) -> dict:
     """Assemble and cache the 5-Minute Patient Brief keyed by the current fact-set hash."""
     sb = get_supabase_admin()
     if not force_regenerate:
@@ -22,16 +32,28 @@ def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = Fals
         if fresh:
             return fresh
 
-    docs = (
-        sb.table("medical_documents")
-        .select("id, filename, hospital_name, document_date, doc_type")
-        .eq("patient_id", patient_id)
-        .eq("processing_status", "done")
-        .order("document_date", desc=True)
-        .execute()
-        .data
-        or []
-    )
+    try:
+        docs = (
+            sb.table("medical_documents")
+            .select("id, filename, hospital_name, document_date, doc_type, document_summary")
+            .eq("patient_id", patient_id)
+            .eq("processing_status", "done")
+            .order("document_date", desc=True)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        docs = (
+            sb.table("medical_documents")
+            .select("id, filename, hospital_name, document_date, doc_type")
+            .eq("patient_id", patient_id)
+            .eq("processing_status", "done")
+            .order("document_date", desc=True)
+            .execute()
+            .data
+            or []
+        )
     docs_by_id = {d["id"]: d for d in docs}
 
     facts = (
@@ -179,6 +201,11 @@ def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = Fals
     latest_record_date = all_dates[-1] if all_dates else None
 
     overview_text = "No processed clinical facts available yet."
+    previous_brief = latest_cached_summary(sb, patient_id, "brief", "brief")
+    previous_overview = ((previous_brief or {}).get("content") or {}).get("overview") or ""
+    newly_added_doc = docs_by_id.get(new_document_id) if new_document_id else None
+    use_delta = bool(incremental and previous_overview and new_document_id)
+    update_mode = "incremental_delta" if use_delta else "full_rebuild"
     if facts:
         compact_facts = [
             {
@@ -187,32 +214,82 @@ def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = Fals
                 "name": f["name"],
                 "value": f.get("value"),
                 "dosage": f.get("dosage"),
+                "frequency": f.get("frequency"),
                 "date": f.get("event_date"),
                 "doc": docs_by_id.get(f["document_id"], {}).get("filename"),
             }
             for f in facts[:60]
         ]
+        new_facts = [f for f in compact_facts if f.get("doc") == (newly_added_doc or {}).get("filename")]
+        if new_document_id:
+            new_facts = [
+                {
+                    "id": f["id"],
+                    "category": f["category"],
+                    "name": f["name"],
+                    "value": f.get("value"),
+                    "dosage": f.get("dosage"),
+                    "frequency": f.get("frequency"),
+                    "date": f.get("event_date"),
+                    "doc": docs_by_id.get(f["document_id"], {}).get("filename"),
+                }
+                for f in facts
+                if f.get("document_id") == new_document_id
+            ][:40]
         try:
-            res, _ = generate_structured_json(
-                system_instruction=load_prompt("patient_brief_v1.txt"),
-                contents=json.dumps(
-                    {
-                        "facts": compact_facts,
-                        "open_conflicts_count": sum(1 for d in discrepancies if d["status"] == "open"),
-                        "not_found_count": sum(1 for m in missing if m["status"] == "open"),
-                    }
-                ),
-                response_schema=BriefNarrativeSchema,
-                thinking_level="LOW",
-                model="gemini-3.5-flash",
-            )
+            if use_delta:
+                res, _ = generate_structured_json(
+                    system_instruction=load_prompt("patient_brief_delta_v1.txt"),
+                    contents=json.dumps(
+                        {
+                            "previous_overview": previous_overview[:4000],
+                            "newly_added_report": newly_added_doc,
+                            "new_document_summary": (newly_added_doc or {}).get("document_summary"),
+                            "new_facts": new_facts,
+                            "open_conflicts_count": sum(1 for d in discrepancies if d["status"] == "open"),
+                            "not_found_count": sum(1 for m in missing if m["status"] == "open"),
+                        }
+                    ),
+                    response_schema=BriefNarrativeSchema,
+                    thinking_level="LOW",
+                    model="gemini-3.5-flash",
+                )
+            else:
+                res, _ = generate_structured_json(
+                    system_instruction=load_prompt("patient_brief_v1.txt"),
+                    contents=json.dumps(
+                        {
+                            "facts": compact_facts,
+                            "document_summaries": [
+                                {
+                                    "filename": d.get("filename"),
+                                    "document_date": d.get("document_date"),
+                                    "summary": d.get("document_summary"),
+                                }
+                                for d in docs
+                                if d.get("document_summary")
+                            ],
+                            "open_conflicts_count": sum(1 for d in discrepancies if d["status"] == "open"),
+                            "not_found_count": sum(1 for m in missing if m["status"] == "open"),
+                        }
+                    ),
+                    response_schema=BriefNarrativeSchema,
+                    thinking_level="LOW",
+                    model="gemini-3.5-flash",
+                )
             overview_text = res.overview
         except Exception:
-            overview_text = (
-                f"Synthesized from {len(docs)} uploaded documents and {len(facts)} clinical facts. "
-                f"{sum(1 for d in discrepancies if d['status'] == 'open')} open record conflicts and "
-                f"{sum(1 for m in missing if m['status'] == 'open')} items not found in uploaded records."
-            )
+            new_summary = ((newly_added_doc or {}).get("document_summary") or "").strip()
+            if use_delta and previous_overview:
+                overview_text = previous_overview
+                if new_summary and new_summary.lower() not in previous_overview.lower():
+                    overview_text = f"{previous_overview.rstrip()} Newly added report: {new_summary}"
+            else:
+                overview_text = (
+                    f"Synthesized from {len(docs)} uploaded documents and {len(facts)} clinical facts. "
+                    f"{sum(1 for d in discrepancies if d['status'] == 'open')} open record conflicts and "
+                    f"{sum(1 for m in missing if m['status'] == 'open')} items not found in uploaded records."
+                )
 
     brief_content = {
         "overview": overview_text,
@@ -231,6 +308,16 @@ def get_or_generate_patient_brief(patient_id: str, force_regenerate: bool = Fals
         "date_of_latest_record": latest_record_date,
         "facts_hash": facts_hash,
         "data_version": patient_data_version(sb, patient_id),
+        "update_mode": update_mode,
+        "document_summaries": [
+            {
+                "document_id": d["id"],
+                "filename": d.get("filename"),
+                "summary": d.get("document_summary"),
+            }
+            for d in docs
+            if d.get("document_summary")
+        ],
     }
 
     sb.table("patient_summaries").delete().eq("patient_id", patient_id).eq("kind", "brief").execute()

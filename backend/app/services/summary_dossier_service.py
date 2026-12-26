@@ -604,7 +604,11 @@ def build_and_store_patient_dossier(
             if (res.detailed_narrative or "").strip():
                 narrative = res.detailed_narrative.strip()
         except Exception:
-            pass
+            new_summary = ((newly_added_doc or {}).get("document_summary") or "").strip()
+            if use_delta and previous_narrative:
+                narrative = previous_narrative
+                if new_summary and new_summary.lower() not in previous_narrative.lower():
+                    narrative = f"{previous_narrative.rstrip()}\n\nNEWLY ADDED REPORT:\n{new_summary}"
 
     now_iso = datetime.now(timezone.utc).isoformat()
     detailed_text = _assemble_detailed_text(

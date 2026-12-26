@@ -62,6 +62,19 @@ def _select_relevant_facts(patient_id: str, question: str, all_facts: list[dict]
     return [pair[1] for pair in scored[:60]]
 
 
+def dedupe_citations_one_per_document(citations: list[dict]) -> list[dict]:
+    """Keep one citation link per document after server-side verification."""
+    deduped: list[dict] = []
+    seen: set[str] = set()
+    for citation in citations:
+        doc_id = str(citation.get("document_id") or "").lower()
+        if not doc_id or doc_id in seen:
+            continue
+        seen.add(doc_id)
+        deduped.append(citation)
+    return deduped
+
+
 def resolve_citations_server_side(patient_id: str, raw_fact_ids: list[str]) -> list[dict]:
     """Verify every cited fact ID in PostgreSQL for THIS patient only; drop invalid or foreign IDs."""
     clean_ids = []
@@ -288,12 +301,14 @@ def ask_patient_chat(
         dossier_text = ""
 
     selected_facts = select_relevant_facts(patient_id, question, all_facts)
+    large_history = len(docs) >= 20
+    chunk_budget = 14000 if large_history else (8000 if dossier_text else 18000)
     selected_pages = retrieve_hybrid_chunks(
         patient_id=patient_id,
         question=question,
         docs_by_id=docs_by_id,
         pages=all_pages,
-        max_chars=6000 if dossier_text else 18000,
+        max_chars=chunk_budget,
     )
 
     pat_rows = (
@@ -384,6 +399,7 @@ def ask_patient_chat(
             "doc_type": d.get("doc_type"),
             "hospital_name": d.get("hospital_name"),
             "document_date": d.get("document_date"),
+            "document_summary": d.get("document_summary"),
         }
         for d in docs
     ]

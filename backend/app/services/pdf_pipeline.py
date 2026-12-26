@@ -22,7 +22,8 @@ from app.services.body_part_mapping import (
 from app.services.brief_service import get_or_generate_patient_brief
 from app.services.document_chunks import build_chunk_rows, replace_document_chunks
 from app.services.gemini_client import generate_structured_json
-from app.services.lab_values import infer_abnormal_flag, parse_numeric_lab_value
+from app.services.image_preprocess import pixmap_to_preprocessed_jpeg, preprocess_for_vision
+from app.services.lab_values import enrich_lab_fields, parse_numeric_lab_value
 from app.services.normalizer import (
     canonical_display_name,
     normalize_date_and_precision,
@@ -30,10 +31,8 @@ from app.services.normalizer import (
     normalize_quote_text,
     normalize_unit,
 )
-from app.services.summary_dossier_service import (
-    build_and_store_patient_dossier,
-    invalidate_patient_summaries,
-)
+from app.services.prescription_parser import enrich_extracted_medications, extract_first_date
+from app.services.summary_dossier_service import build_and_store_patient_dossier
 
 
 def _gemini_ready() -> bool:
@@ -174,11 +173,16 @@ def _verify_quote_and_bbox(
 
 
 def _page_image_payload(page) -> tuple[bytes, str]:
-    pix = page.get_pixmap(dpi=130, alpha=False)
+    """Render a page and apply lightweight Vision preprocessing for phone/WhatsApp scans."""
+    pix = page.get_pixmap(dpi=140, alpha=False)
     try:
-        return pix.tobytes("jpeg"), "image/jpeg"
+        return pixmap_to_preprocessed_jpeg(pix)
     except Exception:
-        return pix.tobytes("png"), "image/png"
+        try:
+            raw = pix.tobytes("jpeg")
+            return preprocess_for_vision(raw, "image/jpeg")
+        except Exception:
+            return pix.tobytes("png"), "image/png"
 
 
 def _transcribe_page_image(page_num: int, image_bytes: bytes, mime_type: str, prompt: str, model: str) -> str:
@@ -256,9 +260,7 @@ def _repair_done_document(sb, doc: dict) -> dict:
 
 
 def _refresh_patient_summaries(patient_id: str, document_id: str) -> bool:
-    """Invalidate stale briefs and persist an updated dossier + brief from stored facts."""
-    sb = get_supabase_admin()
-    invalidate_patient_summaries(sb, patient_id, keep_dossier=True)
+    """Incrementally merge the new report into stored dossier + brief instead of a full rebuild."""
     summary_updated = False
     try:
         build_and_store_patient_dossier(
@@ -272,7 +274,12 @@ def _refresh_patient_summaries(patient_id: str, document_id: str) -> bool:
     except Exception:
         summary_updated = False
     try:
-        get_or_generate_patient_brief(patient_id, force_regenerate=True)
+        get_or_generate_patient_brief(
+            patient_id,
+            force_regenerate=True,
+            incremental=True,
+            new_document_id=document_id,
+        )
     except Exception:
         pass
     return summary_updated
@@ -636,6 +643,13 @@ def process_document_sync(
                 if f.source_page >= 1 and f.source_page <= pdf_doc.page_count and (f.source_text or "").strip()
             ]
 
+        valid_facts = enrich_extracted_medications(valid_facts, pages_text)
+        if extracted is not None:
+            extracted.facts = valid_facts
+            if not extracted.document_date:
+                combined_for_date = "\n".join(pages_text[n] for n in sorted(pages_text))
+                extracted.document_date = extract_first_date(combined_for_date)
+
         # Identity mismatches are stored as warnings so jury/demo uploads still get analysed.
         identity_warning = None
         if not confirm_identity:
@@ -669,6 +683,9 @@ def process_document_sync(
                 pdf_doc, pages_text, f.source_page, f.source_text
             )
             iso_date, prec = normalize_date_and_precision(f.event_date, f.date_precision)
+            if not iso_date:
+                fallback_date = extract_first_date(f.source_text) or extracted.document_date
+                iso_date, prec = normalize_date_and_precision(fallback_date, "day")
             verification_status = "unverified" if is_matched else "uncertain"
             display_name = canonical_display_name(f.category, f.name)
             page_text = pages_text.get(matched_page) or pages_text.get(f.source_page) or ""
@@ -702,11 +719,22 @@ def process_document_sync(
             if f.category in {"diagnosis", "condition"} and display_name not in document_diseases:
                 document_diseases.append(display_name)
             numeric_value = parse_numeric_lab_value(f.value) if f.category in {"lab", "observation"} else None
-            abnormal_flag = (
-                infer_abnormal_flag(f.value, f.reference_range, f.abnormal_flag)
-                if f.category in {"lab", "observation"}
-                else None
-            )
+            page_blob = pages_text.get(f.source_page) or ""
+            nearby = f.source_text or ""
+            if page_blob and f.source_text:
+                idx = page_blob.lower().find((f.source_text or "").lower()[:40])
+                if idx >= 0:
+                    nearby = page_blob[max(0, idx - 20) : idx + len(f.source_text) + 80]
+            reference_range = (f.reference_range or "").strip() or None
+            abnormal_flag = f.abnormal_flag
+            if f.category in {"lab", "observation"}:
+                reference_range, abnormal_flag = enrich_lab_fields(
+                    value=f.value,
+                    reference_range=f.reference_range,
+                    abnormal_flag=f.abnormal_flag,
+                    source_text=f.source_text,
+                    nearby_text=nearby,
+                )
 
             fact_rows.append(
                 {
@@ -729,7 +757,7 @@ def process_document_sync(
                     "confidence": f.confidence,
                     "verification_status": verification_status,
                     "affected_body_parts": body_parts,
-                    "reference_range": (f.reference_range or "").strip() or None,
+                    "reference_range": reference_range,
                     "abnormal_flag": abnormal_flag,
                     "numeric_value": numeric_value,
                     "start_date": start_date or (iso_date if f.category == "medication" else None),

@@ -20,6 +20,7 @@ from app.services.body_part_mapping import (
     normalize_body_parts,
     parse_affected_body_parts,
 )
+from app.services.image_preprocess import auto_orient_image_bytes
 from app.services.normalizer import normalize_fact_name
 from app.services.pdf_pipeline import process_document_sync
 
@@ -211,6 +212,9 @@ def coerce_upload_to_pdf(raw_bytes: bytes) -> bytes:
     if raw_bytes[:4] == b"%PDF":
         return raw_bytes
     kind = _image_filetype(raw_bytes)
+    if kind:
+        # Cheap EXIF auto-orientation only; contrast/denoise happens later on the Vision path.
+        raw_bytes = auto_orient_image_bytes(raw_bytes)
     try:
         image_doc = pymupdf.open(stream=raw_bytes, filetype=kind) if kind else pymupdf.open(stream=raw_bytes)
         if image_doc.page_count < 1:
