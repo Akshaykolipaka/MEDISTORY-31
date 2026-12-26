@@ -1,27 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Clock, ExternalLink, FileText, Filter, RotateCcw, Sparkles, Upload } from 'lucide-react'
+import { ExternalLink, FileText, Sparkles } from 'lucide-react'
 import { AnatomyExplorer } from './AnatomyExplorer'
 import {
-  buildTimelinePeriods,
-  extractYear,
-  normalizeIsoDate,
   filterByPeriodAndRegion,
   formatShortDate,
   getRegionMeta,
 } from '../../lib/timelineAnatomy'
 import { evaluateAnatomyReadiness } from '../../lib/anatomyGating'
-import { ScrollingDateTimeline } from '../timeline/ScrollingDateTimeline'
-import {
-  describeScrollingSelection,
-  isScrollingSelectionActive,
-} from '../../lib/scrollingTimeline'
-import { matchFactsToRegionStrict } from '../../lib/anatomyModel3D'
 
 /**
- * Interactive Two-Way Timeline <-> 3D Body Time-Travel workspace.
- * - Click any year or visit date on the timeline bar -> 3D body lights up ONLY organs affected
- *   during that period, and shows what happened + exact prescriptions & blood reports.
- * - Click any body part on the 3D model -> timeline filters to dates when that organ was affected.
+ * 3D Human Anatomy Explorer followed by the affected body parts,
+ * clinical findings and related prescriptions / reports for all history.
  */
 export function TimelineAnatomySync({
   patient = null,
@@ -33,7 +22,6 @@ export function TimelineAnatomySync({
   onRequestCamera = null,
   lockGenderToProfile = false,
 }) {
-  const [dateSelection, setDateSelection] = useState({ year: 'all', month: 'all', day: 'all' })
   const [activeRegionFilter, setActiveRegionFilter] = useState(null)
 
   const overallReadiness = useMemo(
@@ -41,75 +29,22 @@ export function TimelineAnatomySync({
     [documents, facts]
   )
 
-  const { years } = useMemo(
-    () => buildTimelinePeriods({ facts, documents }),
-    [facts, documents]
-  )
-
-  // Every dated record (facts + documents) feeds the scrolling rails' activity dots.
-  const timelineDates = useMemo(() => {
-    const docDateById = new Map()
-    for (const doc of Array.isArray(documents) ? documents : []) {
-      if (doc?.id) docDateById.set(doc.id, normalizeIsoDate(doc.document_date || doc.created_at))
-    }
-    const out = []
-    for (const f of Array.isArray(facts) ? facts : []) {
-      if (!f || f.verification_status === 'rejected') continue
-      const d = normalizeIsoDate(f.event_date) || docDateById.get(f.document_id) || extractYear(f.event_date)
-      if (d) out.push(d)
-    }
-    const docsWithFacts = new Set(
-      (Array.isArray(facts) ? facts : []).filter((f) => f && f.verification_status !== 'rejected').map((f) => f.document_id)
-    )
-    for (const doc of Array.isArray(documents) ? documents : []) {
-      if (docsWithFacts.has(doc?.id)) continue
-      const d = normalizeIsoDate(doc?.document_date || doc?.created_at)
-      if (d) out.push(d)
-    }
-    return out
-  }, [facts, documents])
-
-  // Reverse organ filter: dates of records tied to the organ clicked on the 3D body.
-  const focusDates = useMemo(() => {
-    if (!activeRegionFilter) return null
-    const meta = getRegionMeta(activeRegionFilter)
-    if (!meta) return null
-    const docDateById = new Map()
-    for (const doc of Array.isArray(documents) ? documents : []) {
-      if (doc?.id) docDateById.set(doc.id, normalizeIsoDate(doc.document_date || doc.created_at))
-    }
-    const pool = (Array.isArray(facts) ? facts : []).filter((f) => f && f.verification_status !== 'rejected')
-    return matchFactsToRegionStrict(pool, meta.keywords)
-      .map((f) => normalizeIsoDate(f.event_date) || docDateById.get(f.document_id) || extractYear(f.event_date))
-      .filter(Boolean)
-  }, [activeRegionFilter, facts, documents])
-
   const { periodFacts, filteredFacts, filteredDocuments, affectedRegions } = useMemo(
     () =>
       filterByPeriodAndRegion({
         facts,
         documents,
-        selection: dateSelection,
+        selection: { year: 'all', month: 'all', day: 'all' },
         regionId: activeRegionFilter,
       }),
-    [facts, documents, dateSelection, activeRegionFilter]
+    [facts, documents, activeRegionFilter]
   )
-
-  const periodActive = isScrollingSelectionActive(dateSelection)
-  const periodLabel = useMemo(() => describeScrollingSelection(dateSelection), [dateSelection])
 
   const activeRegionMeta = activeRegionFilter ? getRegionMeta(activeRegionFilter) : null
 
   const handle3DRegionSelect = (regionId) => {
     setActiveRegionFilter((prev) => (prev === regionId ? regionId : regionId))
   }
-
-  const clearFilters = () => {
-    setDateSelection({ year: 'all', month: 'all', day: 'all' })
-    setActiveRegionFilter(null)
-  }
-
-  const hasActiveFilter = periodActive || Boolean(activeRegionFilter)
 
   return (
     <div className="space-y-4">
@@ -126,90 +61,7 @@ export function TimelineAnatomySync({
         lockGenderToProfile={lockGenderToProfile}
         selectedRegionId={activeRegionFilter}
         onSelectRegionChange={handle3DRegionSelect}
-        periodLabel={periodActive ? periodLabel : null}
       />
-
-      {/* Slim single-bar Timeline ↔ 3D Body Time-Travel date selector, directly under the 3D model */}
-      <section
-        aria-label="Interactive Medical Timeline Time-Travel"
-        data-testid="timeline-time-travel"
-        className="daylight-card px-3 py-2.5 sm:px-4 sm:py-3 space-y-2"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pale-lavender text-secondary-navy">
-              <Clock className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="font-display text-xs sm:text-sm font-bold text-primary-navy">
-                Timeline ↔ 3D Body Time-Travel
-              </h3>
-              <p className="hidden sm:block text-[11px] text-muted-slate">
-                Pick a year, month or exact date to see affected body parts &amp; reports below — or click any organ on the 3D model.
-              </p>
-            </div>
-          </div>
-
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#1525A8]/25 bg-[#1525A8]/8 px-3 py-1.5 text-[11px] font-semibold text-[#1525A8] hover:bg-[#1525A8]/15 transition-colors"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Show All History
-            </button>
-          )}
-        </div>
-
-        {years.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#D4CCB0] bg-[#FAF6E6] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#535775]">
-              Upload your first prescription or blood report to unlock the interactive timeline and see which body parts were affected over time.
-            </p>
-            {onRequestUpload && (
-              <button
-                type="button"
-                onClick={onRequestUpload}
-                className="btn-ios-primary px-3.5 py-1.5 min-h-[34px] text-xs"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Upload Report
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {/* Scrolling Years -> Months -> Dates rails */}
-            <ScrollingDateTimeline
-              dates={timelineDates}
-              selection={dateSelection}
-              onChange={setDateSelection}
-              focusDates={focusDates}
-              recordNoun="record"
-            />
-
-            {/* Active Filter Pill Bar */}
-            {hasActiveFilter && (
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEAD5] px-2.5 py-1 font-semibold text-[#11163A]">
-                  <Filter className="h-3 w-3 text-[#1525A8]" />
-                  Filtered by: {activeRegionMeta ? activeRegionMeta.label : 'All Body Systems'} · {periodLabel}
-                </span>
-                {activeRegionMeta && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveRegionFilter(null)}
-                    className="text-[#1525A8] font-semibold hover:underline"
-                  >
-                    Clear organ filter
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
 
       {/* What Happened in <Period> + Linked Prescriptions & Blood Reports */}
       {overallReadiness.ready && (
@@ -222,7 +74,7 @@ export function TimelineAnatomySync({
             <div className="flex items-center gap-2.5">
               <Sparkles className="h-4 w-4 text-[#1525A8]" />
               <h3 className="font-display text-base font-bold text-primary-navy">
-                What Happened in {periodLabel}
+                What Happened in All History
                 {activeRegionMeta ? ` · ${activeRegionMeta.label}` : ''}
               </h3>
             </div>
@@ -266,7 +118,7 @@ export function TimelineAnatomySync({
               </p>
               {filteredFacts.length === 0 ? (
                 <p className="rounded-xl border border-warm-border bg-warm-canvas px-4 py-3 text-xs text-muted-slate">
-                  No recorded findings for this filter. Try selecting another date or click &ldquo;Show All History&rdquo;.
+                  No recorded findings for this filter. Try selecting another body part.
                 </p>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">

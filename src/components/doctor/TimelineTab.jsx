@@ -11,7 +11,6 @@ import {
   Edit3,
   ExternalLink,
   FileText,
-  Filter,
   FlaskConical,
   HelpCircle,
   Hospital,
@@ -26,22 +25,6 @@ import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../ui/States'
 import { CheckmarkDraw } from '../ui/CheckmarkDraw'
-import { ScrollingDateTimeline } from '../timeline/ScrollingDateTimeline'
-import {
-  describeScrollingSelection,
-  isScrollingSelectionActive,
-  matchesScrollingSelection,
-} from '../../lib/scrollingTimeline'
-
-const CATEGORIES = [
-  { id: 'all', label: 'All' },
-  { id: 'diagnosis', label: 'Diagnoses' },
-  { id: 'medication', label: 'Medications' },
-  { id: 'allergy', label: 'Allergies' },
-  { id: 'lab', label: 'Labs' },
-  { id: 'procedure', label: 'Procedures' },
-  { id: 'hospital_visit', label: 'Hospital visits' },
-]
 
 const CATEGORY_META = {
   diagnosis: { label: 'Diagnosis', Icon: Stethoscope },
@@ -279,14 +262,7 @@ function MilestoneCard({
 }
 
 export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) {
-  const [category, setCategory] = useState('all')
-  const [dateSelection, setDateSelection] = useState({ year: 'all', month: 'all', day: 'all' })
-  const [includeRejected, setIncludeRejected] = useState(false)
-  const [sortOrder, setSortOrder] = useState('asc')
   const [data, setData] = useState({ dated: [], date_unknown: [] })
-  // Full (date-unfiltered) set for the current category, so the scrolling
-  // Years/Months/Dates rails always keep every record's activity dot.
-  const [allData, setAllData] = useState({ dated: [], date_unknown: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
@@ -301,11 +277,9 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
     setLoading(true)
     setError('')
     try {
-      const params = new URLSearchParams()
-      if (category !== 'all') params.set('category', category)
-      if (includeRejected) params.set('include_rejected', 'true')
-      const res = await apiRequest(`/patients/${patientId}/timeline?${params.toString()}`)
-      setAllData({ dated: res?.dated || [], date_unknown: res?.date_unknown || [] })
+      // All categories, chronological, excluding rejected facts.
+      const res = await apiRequest(`/patients/${patientId}/timeline`)
+      setData({ dated: res?.dated || [], date_unknown: res?.date_unknown || [] })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -315,35 +289,17 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
 
   useEffect(() => {
     loadTimeline()
-  }, [patientId, category, includeRejected])
-
-  // Apply the scrolling Year / Month / Date selection client-side.
-  useEffect(() => {
-    const activeSel = isScrollingSelectionActive(dateSelection)
-    const dated = (allData.dated || []).filter((item) =>
-      matchesScrollingSelection(item.event_date, dateSelection)
-    )
-    setData({
-      dated,
-      date_unknown: activeSel ? [] : allData.date_unknown || [],
-    })
-  }, [allData, dateSelection])
-
-  const timelineDates = useMemo(
-    () => (allData.dated || []).map((item) => item.event_date).filter(Boolean),
-    [allData.dated]
-  )
-  const dateSelectionActive = isScrollingSelectionActive(dateSelection)
+  }, [patientId])
 
   const milestones = useMemo(
-    () => buildReportMilestones(data.dated || [], sortOrder),
-    [data.dated, sortOrder]
+    () => buildReportMilestones(data.dated || [], 'asc'),
+    [data.dated]
   )
 
   useEffect(() => {
     setActiveIndex(0)
     setIsPlaying(false)
-  }, [milestones.length, sortOrder, category, dateSelection])
+  }, [milestones.length])
 
   useEffect(() => {
     if (!isPlaying || milestones.length <= 1) return
@@ -390,94 +346,16 @@ export function TimelineTab({ patientId, canEditFacts = true, onOpenDocument }) 
 
   return (
     <div className="space-y-6 min-w-0 max-w-full">
-      {/* Minimal Borderless Filter Bar */}
-      <section className="daylight-card p-4 sm:p-5 space-y-4 min-w-0 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-slate">
-            <Filter className="h-4 w-4 text-secondary-navy" />
-            Timeline Filters
-          </div>
-
-          <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex items-center rounded-full border border-[#DCD5B9] bg-[#EFEAD5] p-1">
-            <button
-              type="button"
-              onClick={() => setSortOrder('asc')}
-              className={`rounded-full px-3 py-1.5 min-h-[34px] text-xs font-semibold text-center whitespace-nowrap transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
-                sortOrder === 'asc'
-                  ? 'bg-[#1525A8] text-[#F6F2DF] shadow-pill'
-                  : 'text-[#535775] hover:text-[#1525A8]'
-              }`}
-            >
-              Oldest → Newest
-            </button>
-            <button
-              type="button"
-              onClick={() => setSortOrder('desc')}
-              className={`rounded-full px-3 py-1.5 min-h-[34px] text-xs font-semibold text-center whitespace-nowrap transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
-                sortOrder === 'desc'
-                  ? 'bg-[#1525A8] text-[#F6F2DF] shadow-pill'
-                  : 'text-[#535775] hover:text-[#1525A8]'
-              }`}
-            >
-              Newest → Oldest
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setCategory(cat.id)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-[background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
-                category === cat.id
-                  ? 'bg-primary-navy text-white shadow-pill'
-                  : 'bg-pale-lavender/85 text-ink hover:bg-soft-lavender/70'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        <ScrollingDateTimeline
-          dates={timelineDates}
-          selection={dateSelection}
-          onChange={setDateSelection}
-        />
-
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-ink pb-2 cursor-pointer min-h-[42px]">
-            <input
-              type="checkbox"
-              checked={includeRejected}
-              onChange={(e) => setIncludeRejected(e.target.checked)}
-              className="rounded border-warm-border"
-            />
-            Show rejected facts
-          </label>
-        </div>
-      </section>
-
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
         <ErrorState message={error} onRetry={loadTimeline} />
       ) : data.dated.length === 0 && data.date_unknown.length === 0 ? (
-        dateSelectionActive && ((allData.dated || []).length > 0 || (allData.date_unknown || []).length > 0) ? (
-          <EmptyState
-            icon={Calendar}
-            title={'No timeline events in ' + describeScrollingSelection(dateSelection)}
-            description="Scroll the Years, Months or Dates rail to another period, or press Reset to see all history."
-          />
-        ) : (
-          <EmptyState
-            icon={Clock}
-            title="No timeline events yet"
-            description="Upload and process medical PDFs to populate the longitudinal timeline."
-          />
-        )
+        <EmptyState
+          icon={Clock}
+          title="No timeline events yet"
+          description="Upload and process medical PDFs to populate the longitudinal timeline."
+        />
       ) : (
         <div className="space-y-6">
           {/* Chronological Timeline Bar + Focused Milestone Card */}
