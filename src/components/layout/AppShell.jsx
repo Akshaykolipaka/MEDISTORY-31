@@ -8,6 +8,7 @@ import { VoiceTriggerButton } from '../ui/VoiceTriggerButton'
 import { ThemeToggleButton } from '../ui/ThemeToggleButton'
 import { AmbientLavenderWaves } from '../ui/DaylightAccents'
 import { doctorVerificationNotice } from '../../lib/doctorVerification'
+import { groupNavItems } from '../../lib/nav'
 
 export function AppShell({ title, subtitle, navItems = [], headerActions = null, children }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -32,29 +33,38 @@ export function AppShell({ title, subtitle, navItems = [], headerActions = null,
           <MedistoryLogo size="sm" />
         </Link>
 
-        <nav aria-label="Workspace navigation" className="mt-7 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                data-cursor="Open"
-                onClick={() => setDrawerOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-full px-4 py-2.5 min-h-[42px] text-sm font-medium transition-[background-color,color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
-                    isActive
-                      ? 'bg-[#1525A8] text-[#F6F2DF] shadow-pill'
-                      : 'text-[#11163A] hover:bg-[#EFEAD5] hover:text-[#1525A8]'
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            )
-          })}
+        <nav aria-label="Workspace navigation" className="mt-7 space-y-4">
+          {groupNavItems(navItems).map((group) => (
+            <div key={group.section || 'default'} className="space-y-1">
+              {group.section ? (
+                <p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#7A7E96]">
+                  {group.section}
+                </p>
+              ) : null}
+              {group.items.map((item) => {
+                const Icon = item.icon
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    data-cursor="Open"
+                    onClick={() => setDrawerOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 rounded-full px-4 py-2.5 min-h-[42px] text-sm font-medium transition-[background-color,color,transform,box-shadow] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
+                        isActive
+                          ? 'bg-[#1525A8] text-[#F6F2DF] shadow-pill'
+                          : 'text-[#11163A] hover:bg-[#EFEAD5] hover:text-[#1525A8]'
+                      }`
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                )
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 

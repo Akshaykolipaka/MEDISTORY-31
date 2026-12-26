@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowUpRight, CalendarDays } from 'lucide-react'
 import { NumberOdometer } from '../ui/NumberOdometer'
+import { missingVitalCards, recordedVitalCards } from '../../lib/patientUi'
 
 /* ------------------------------------------------------------------ */
 /* Custom crafted SVG logos (stroke uses currentColor → royal blue)     */
@@ -188,50 +189,52 @@ function Strip({ id, reading }) {
  * Values come strictly from extractLatestVitals(facts) — never invented.
  */
 export function InteractiveVitalsGrid({ vitals = {} }) {
+  const recorded = recordedVitalCards(CARDS, vitals)
+  const missing = missingVitalCards(CARDS, vitals)
+  const visibleCards = recorded.length > 0 ? recorded : []
+
   return (
-    <div className="ivg-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="interactive-vitals-grid">
-      {CARDS.map((card, index) => {
-        const reading = vitals?.[card.key] || null
-        const hasReading = Boolean(reading?.value)
-        const label = card.id === 'bloodSugar' && reading?.subtype ? reading.subtype : card.label
-        const { amount, unit } = hasReading ? splitReading(reading.value) : { amount: '', unit: '' }
-        const Logo = card.Logo
-        const to = hasReading ? '/patient/history' : '/patient/documents'
+    <div className="space-y-3" data-testid="interactive-vitals-grid">
+      {visibleCards.length === 0 ? (
+        <div className="rounded-[18px] border border-dashed border-[#DCD5B9] bg-[#FAF6E6]/70 px-4 py-5 text-sm text-muted-slate">
+          No vitals recorded yet. Upload a report to start tracking temperature, weight, blood pressure, and blood sugar.
+        </div>
+      ) : (
+        <div className={`ivg-grid grid gap-4 ${visibleCards.length === 1 ? 'sm:grid-cols-1' : 'sm:grid-cols-2'} ${visibleCards.length >= 3 ? 'lg:grid-cols-3' : ''} ${visibleCards.length >= 4 ? 'lg:grid-cols-4' : ''}`}>
+          {visibleCards.map((card, index) => {
+            const reading = vitals?.[card.key] || null
+            const label = card.id === 'bloodSugar' && reading?.subtype ? reading.subtype : card.label
+            const { amount, unit } = splitReading(reading.value)
+            const Logo = card.Logo
 
-        return (
-          <Link
-            key={card.id}
-            to={to}
-            data-testid={`vital-card-${card.id}`}
-            data-recorded={hasReading ? 'true' : 'false'}
-            aria-label={
-              hasReading
-                ? `${label}: ${reading.value}${reading.formattedDate ? `, last recorded ${reading.formattedDate}` : ''}. View history`
-                : `${label}: awaiting report. Upload a report`
-            }
-            className={`ivg-card daylight-card ivg-${card.id} group relative flex min-h-[232px] flex-col overflow-hidden p-5`}
-            style={{ '--ivg-delay': `${index * 90}ms` }}
-          >
-            <span className="ivg-sheen" aria-hidden="true" />
+            return (
+              <Link
+                key={card.id}
+                to="/patient/history"
+                data-testid={`vital-card-${card.id}`}
+                data-recorded="true"
+                aria-label={`${label}: ${reading.value}${reading.formattedDate ? `, last recorded ${reading.formattedDate}` : ''}. View history`}
+                className={`ivg-card daylight-card ivg-${card.id} group relative flex min-h-[232px] flex-col overflow-hidden p-5`}
+                style={{ '--ivg-delay': `${index * 90}ms` }}
+              >
+                <span className="ivg-sheen" aria-hidden="true" />
 
-            <div className="relative z-10 flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1.5">
-                <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-slate">
-                  {label}
-                </span>
-                <span className={`ivg-status ${hasReading ? 'is-recorded' : 'is-waiting'}`}>
-                  <span className="ivg-status-dot" aria-hidden="true" />
-                  {hasReading ? 'Recorded' : 'Ready to track'}
-                </span>
-              </div>
-              <div className="ivg-logo-badge">
-                <Logo />
-              </div>
-            </div>
+                <div className="relative z-10 flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1.5">
+                    <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-slate">
+                      {label}
+                    </span>
+                    <span className="ivg-status is-recorded">
+                      <span className="ivg-status-dot" aria-hidden="true" />
+                      Recorded
+                    </span>
+                  </div>
+                  <div className="ivg-logo-badge">
+                    <Logo />
+                  </div>
+                </div>
 
-            <div className="relative z-10 mt-4 flex-1">
-              {hasReading ? (
-                <>
+                <div className="relative z-10 mt-4 flex-1">
                   <p className="flex items-baseline gap-1.5 font-display text-primary-navy">
                     <span className="text-[30px] font-extrabold leading-none tracking-tight tabular-nums">
                       <NumberOdometer value={amount} />
@@ -242,35 +245,36 @@ export function InteractiveVitalsGrid({ vitals = {} }) {
                     <CalendarDays className="h-3 w-3 shrink-0" aria-hidden="true" />
                     {reading.formattedDate ? `Last recorded: ${reading.formattedDate}` : 'Last recorded: Date unknown'}
                   </span>
-                </>
-              ) : (
-                <>
-                  <p className="font-display text-[30px] font-extrabold leading-none tracking-tight text-muted-slate/60">—</p>
-                  <p className="mt-2 text-xs font-medium text-muted-slate">Awaiting report</p>
-                </>
-              )}
-            </div>
+                </div>
 
-            <div className="relative z-10 mt-3">
-              <Strip id={card.id} reading={hasReading ? reading : null} />
-            </div>
+                <div className="relative z-10 mt-3">
+                  <Strip id={card.id} reading={reading} />
+                </div>
 
-            <div className="relative z-10 mt-2.5 flex items-center justify-between text-[11px] font-semibold">
-              {hasReading ? (
-                <span className="ivg-cta inline-flex items-center gap-1 text-[#1525A8]">
-                  View in history
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-              ) : (
-                <span className="ivg-cta ivg-cta-upload inline-flex items-center gap-1 text-muted-slate">
-                  Upload report
-                  <ArrowRight className="ivg-cta-arrow h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-              )}
-            </div>
+                <div className="relative z-10 mt-2.5 flex items-center justify-between text-[11px] font-semibold">
+                  <span className="ivg-cta inline-flex items-center gap-1 text-[#1525A8]">
+                    View in history
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Link>
+            )
+          })}
+        </div>
+      )}
+
+      {missing.length > 0 && (
+        <p className="text-xs text-muted-slate" data-testid="track-more-vitals">
+          {recorded.length > 0 ? 'Track more vitals' : 'Start tracking vitals'}
+          {': '}
+          {missing.map((card) => card.label).join(', ')}
+          {' · '}
+          <Link to="/patient/documents?upload=1" className="font-semibold text-[#1525A8] hover:underline inline-flex items-center gap-1">
+            Upload report
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Link>
-        )
-      })}
+        </p>
+      )}
     </div>
   )
 }

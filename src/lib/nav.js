@@ -31,12 +31,26 @@ export const DOCTOR_NAV = [
 ]
 
 export const PATIENT_NAV = [
-  { to: '/patient', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/patient/history', label: 'My History', icon: Clock },
-  { to: '/patient/trends', label: 'Lab Trends', icon: TrendingUp },
-  { to: '/patient/chat', label: 'Ask AI', icon: MessageSquare },
-  { to: '/patient/documents', label: 'My Documents', icon: FileText },
-  { to: '/patient/medistory-id', label: 'MedistoryID', icon: QrCode },
-  { to: '/patient/access', label: 'Doctor Access', icon: ShieldCheck },
-  { to: '/patient/profile', label: 'Profile', icon: UserCheck },
+  { to: '/patient', label: 'Dashboard', icon: LayoutDashboard, end: true, section: 'My Health' },
+  { to: '/patient/history', label: 'My History', icon: Clock, section: 'My Health' },
+  { to: '/patient/trends', label: 'Lab Trends', icon: TrendingUp, section: 'My Health' },
+  { to: '/patient/chat', label: 'Ask AI', icon: MessageSquare, section: 'Records & AI' },
+  { to: '/patient/documents', label: 'My Documents', icon: FileText, section: 'Records & AI' },
+  { to: '/patient/medistory-id', label: 'MedistoryID', icon: QrCode, section: 'Sharing & Account' },
+  { to: '/patient/access', label: 'Doctor Access', icon: ShieldCheck, section: 'Sharing & Account' },
+  { to: '/patient/profile', label: 'Profile', icon: UserCheck, section: 'Sharing & Account' },
 ]
+
+export function groupNavItems(navItems = []) {
+  const groups = []
+  for (const item of Array.isArray(navItems) ? navItems : []) {
+    const section = item?.section || ''
+    const last = groups[groups.length - 1]
+    if (!last || last.section !== section) {
+      groups.push({ section, items: [item] })
+    } else {
+      last.items.push(item)
+    }
+  }
+  return groups
+}

@@ -26,7 +26,7 @@ import { detectAnatomyGender } from '../../lib/anatomyGender'
 import { classifyRegionContext, evaluateAnatomyReadiness } from '../../lib/anatomyGating'
 import { ANATOMY_LAYERS, matchFactsToRegionStrict } from '../../lib/anatomyModel3D'
 import { CLINICAL_BODY_REGIONS, formatShortDate } from '../../lib/timelineAnatomy'
-import { buildYearHistorySummary } from '../../lib/yearHistorySummary'
+import { buildYearHistorySummary, groupFindingsByKind } from '../../lib/yearHistorySummary'
 
 const GENDER_LABELS = {
   female: 'Female',
@@ -89,8 +89,12 @@ export function TimelineAnatomySync({
   onRequestUpload = null,
   onRequestCamera = null,
   lockGenderToProfile = false,
+  layout = 'default',
+  historyTab = 'summary',
+  onHistoryTabChange = null,
 }) {
   const stageRef = useRef(null)
+  const isPatientLayout = layout === 'patient'
 
   const [selectedYear, setSelectedYear] = useState('all')
   const [overrideGender, setOverrideGender] = useState('auto')
@@ -205,6 +209,11 @@ export function TimelineAnatomySync({
     }
   }
 
+  const revealAnatomyStage = () => {
+    if (isPatientLayout && onHistoryTabChange) onHistoryTabChange('explorer')
+    stageRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }
+
   const handleHighlightRegionFromBottom = (group) => {
     setSelectedDocumentId(null)
     setActiveFinding(null)
@@ -214,7 +223,7 @@ export function TimelineAnatomySync({
     if (group.recommendedLayer) {
       setLayer(group.recommendedLayer)
     }
-    stageRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+    revealAnatomyStage()
   }
 
   const handleHighlightFindingFromBottom = (finding, group) => {
@@ -226,7 +235,7 @@ export function TimelineAnatomySync({
     if (group.recommendedLayer) {
       setLayer(group.recommendedLayer)
     }
-    stageRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+    revealAnatomyStage()
   }
 
   const statusSubtitle = overallReadiness.ready
@@ -235,9 +244,62 @@ export function TimelineAnatomySync({
       ? `Interactive 3D Clinical Atlas · ${overallReadiness.pendingCount} report${overallReadiness.pendingCount === 1 ? '' : 's'} processing`
       : 'Interactive 3D Clinical Atlas · No uploaded reports yet'
 
+  const yearPills = (
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      data-testid="history-year-pills"
+      role="tablist"
+      aria-label="Filter history by year"
+    >
+      {summary.yearOptions.map((opt) => {
+        const active = selectedYear === opt.value
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => handleYearChange(opt.value)}
+            className={`rounded-full px-3 py-1.5 text-[11px] font-semibold border transition-colors ${
+              active
+                ? 'border-[#1525A8] bg-[#1525A8] text-[#F6F2DF]'
+                : 'border-[#DCD5B9] bg-[#FFFDF5] text-[#11163A] hover:border-[#1525A8]/45'
+            }`}
+          >
+            {opt.value === 'all' ? 'All years' : opt.year}
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  const showExplorer = !isPatientLayout || historyTab === 'explorer'
+  const showTimeline = !isPatientLayout || historyTab === 'timeline'
+  const showSummary = !isPatientLayout || historyTab === 'summary'
+
   return (
     <div className="space-y-6 min-w-0" data-testid="timeline-anatomy-sync">
+      {isPatientLayout && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SlidingToggle
+            variant="cream"
+            size="sm"
+            role="tablist"
+            ariaLabel="History sections"
+            value={historyTab}
+            onChange={(next) => onHistoryTabChange?.(next)}
+            options={[
+              { id: 'summary', label: 'Summary', cursorLabel: 'Summary' },
+              { id: 'explorer', label: '3D Explorer', cursorLabel: '3D Explorer' },
+              { id: 'timeline', label: 'Timeline', cursorLabel: 'Timeline' },
+            ]}
+          />
+          {(historyTab === 'summary' || historyTab === 'timeline' || historyTab === 'explorer') && yearPills}
+        </div>
+      )}
+
       {/* ==================== TOP HALF: 3D MODEL (LEFT) + YEARS & PRESCRIPTIONS (RIGHT) ==================== */}
+      {showExplorer && (
       <section
         ref={stageRef}
         aria-label="3D Human Anatomy and Year-Based Prescriptions"
@@ -250,9 +312,11 @@ export function TimelineAnatomySync({
         {/* Editorial Header */}
         <div className="border-b border-[#DCD5B9] bg-[#EFEAD5]/75 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4 min-w-0">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#535775]">
-              {statusSubtitle}
-            </p>
+            {!isPatientLayout && (
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#535775]">
+                {statusSubtitle}
+              </p>
+            )}
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#1525A8] leading-snug">
               Human Anatomy Explorer
             </h2>
@@ -304,15 +368,17 @@ export function TimelineAnatomySync({
             onChange={(next) => setLayer(next)}
             options={layerOptions}
           />
-          <p className="text-[11px] text-[#535775] hidden md:block">
-            {activeLayerMeta.description}
-          </p>
+          {!isPatientLayout && (
+            <p className="text-[11px] text-[#535775] hidden md:block">
+              {activeLayerMeta.description}
+            </p>
+          )}
         </div>
 
         {/* Side-by-Side 2-Column Main Stage */}
         <div className="grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#DCD5B9] min-w-0">
           {/* LEFT COLUMN: 3D Anatomy Model */}
-          <div className="lg:col-span-7 p-4 sm:p-6 bg-[#F6F2DF]/75 flex flex-col justify-between gap-3.5 min-w-0">
+          <div className={`${isPatientLayout ? 'lg:col-span-12' : 'lg:col-span-7'} p-4 sm:p-6 bg-[#F6F2DF]/75 flex flex-col justify-between gap-3.5 min-w-0`}>
             <Anatomy3DCanvas
               gender={activeGender}
               activeLayer={layer}
@@ -350,6 +416,7 @@ export function TimelineAnatomySync({
           </div>
 
           {/* RIGHT COLUMN: Years Dropdown + Prescriptions for Selected Year */}
+          {!isPatientLayout && (
           <div className="lg:col-span-5 p-4 sm:p-6 bg-[#FFFDF5] flex flex-col gap-4 min-w-0">
             {/* Top-Right: Years Dropdown */}
             <div className="space-y-1.5">
@@ -562,10 +629,79 @@ export function TimelineAnatomySync({
               )}
             </div>
           </div>
+          )}
         </div>
       </section>
+      )}
+
+      {isPatientLayout && showTimeline && (
+        <section
+          data-testid="history-timeline-panel"
+          className="daylight-card p-4 sm:p-6 space-y-4 min-w-0"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-bold text-primary-navy">Timeline</h2>
+              <p className="text-xs text-muted-slate">
+                Reports in date order. Choose a year to narrow the list.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border border-[#DCD5B9] bg-[#FAF6E6] px-2.5 py-0.5 text-[11px] font-mono font-semibold text-[#11163A]">
+              {summary.prescriptions.length}
+            </span>
+          </div>
+          {summary.prescriptions.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-[#D4CCB0] bg-[#FAF6E6]/70 px-4 py-8 text-center text-xs text-[#535775]">
+              No reports in {yearDisplayLabel}.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {summary.prescriptions.map((item) => (
+                <div
+                  key={item.id}
+                  data-testid="prescription-card"
+                  className="rounded-2xl border border-[#DCD5B9] bg-[#FAF6E6]/75 p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#11163A] leading-snug">{item.title}</p>
+                      <p className="text-[11px] text-[#535775] mt-0.5 truncate">
+                        {item.date ? formatShortDate(item.date) : 'Date unknown'}
+                        {item.doctorName ? ` · ${item.doctorName}` : ''}
+                        {!item.doctorName && item.facilityName ? ` · ${item.facilityName}` : ''}
+                      </p>
+                      {item.filename && (
+                        <p className="text-[10.5px] text-[#7A7E96] truncate mt-0.5" title={item.filename}>
+                          {item.filename}
+                        </p>
+                      )}
+                    </div>
+                    {onOpenDocument && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDocument(item.id, 1)}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#1525A8] px-2.5 py-1.5 text-[11px] font-semibold text-[#F6F2DF] hover:bg-[#101D88] transition-colors"
+                      >
+                        View PDF
+                      </button>
+                    )}
+                  </div>
+                  {item.summary && (
+                    <p className="mt-2 text-[11px] text-[#535775] line-clamp-2 leading-relaxed">
+                      {item.summary}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* ==================== DIVIDER + BOTTOM HALF: 3 YEAR-SYNCED CLINICAL SECTIONS ==================== */}
+      {showSummary && (
+      <>
+      {!isPatientLayout && (
       <div className="relative flex items-center gap-3 pt-1" aria-hidden="true">
         <div className="h-px flex-1 bg-[#DCD5B9]" />
         <span className="rounded-full border border-[#DCD5B9] bg-[#FAF6E6] px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#535775]">
@@ -573,6 +709,7 @@ export function TimelineAnatomySync({
         </span>
         <div className="h-px flex-1 bg-[#DCD5B9]" />
       </div>
+      )}
 
       <div
         data-testid="year-clinical-summary"
@@ -639,40 +776,57 @@ export function TimelineAnatomySync({
                       </span>
                     </button>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {group.findings.map((finding) => {
-                        const fBadge = STATUS_BADGE[finding.status] || STATUS_BADGE.none
-                        const isFindingActive = activeFinding && activeFinding.id === finding.id
-                        return (
-                          <button
-                            key={finding.id}
-                            type="button"
-                            onClick={() => handleHighlightFindingFromBottom(finding, group)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium text-left transition-colors ${
-                              isFindingActive
-                                ? 'border-[#1525A8] bg-[#1525A8] text-white'
-                                : 'border-[#DCD5B9] bg-[#FAF6E6] text-[#11163A] hover:border-[#1525A8] hover:bg-white'
-                            }`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                                isFindingActive ? 'bg-white' : fBadge.dotClass
-                              }`}
-                            />
-                            <span className="truncate max-w-[190px]">{finding.name}</span>
-                            {finding.date && (
-                              <span
-                                className={`text-[10px] font-mono ${
-                                  isFindingActive ? 'text-white/80' : 'text-[#535775]'
-                                }`}
-                              >
-                                {formatShortDate(finding.date)}
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
+                    {(() => {
+                      const grouped = groupFindingsByKind(group.findings)
+                      const sections = [
+                        { key: 'conditions', label: 'Conditions', items: grouped.conditions },
+                        { key: 'procedures', label: 'Procedures & instructions', items: grouped.procedures },
+                        { key: 'related', label: 'Related records', items: grouped.related },
+                      ].filter((section) => section.items.length > 0)
+                      return sections.map((section) => (
+                        <div key={section.key} className="space-y-1.5">
+                          {sections.length > 1 && (
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#7A7E96]">
+                              {section.label}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-1.5">
+                            {section.items.map((finding) => {
+                              const fBadge = STATUS_BADGE[finding.status] || STATUS_BADGE.none
+                              const isFindingActive = activeFinding && activeFinding.id === finding.id
+                              return (
+                                <button
+                                  key={finding.id}
+                                  type="button"
+                                  onClick={() => handleHighlightFindingFromBottom(finding, group)}
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium text-left transition-colors ${
+                                    isFindingActive
+                                      ? 'border-[#1525A8] bg-[#1525A8] text-white'
+                                      : 'border-[#DCD5B9] bg-[#FAF6E6] text-[#11163A] hover:border-[#1525A8] hover:bg-white'
+                                  }`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                                      isFindingActive ? 'bg-white' : fBadge.dotClass
+                                    }`}
+                                  />
+                                  <span className="truncate max-w-[190px]">{finding.name}</span>
+                                  {finding.date && (
+                                    <span
+                                      className={`text-[10px] font-mono ${
+                                        isFindingActive ? 'text-white/80' : 'text-[#535775]'
+                                      }`}
+                                    >
+                                      {formatShortDate(finding.date)}
+                                    </span>
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))
+                    })()}
                   </div>
                 )
               })}
@@ -693,7 +847,7 @@ export function TimelineAnatomySync({
               </div>
               <div className="min-w-0">
                 <h3 className="font-display text-sm font-bold text-[#11163A] leading-tight">
-                  Tablets Used
+                  {isPatientLayout ? 'Medications / Tablets Used' : 'Tablets Used'}
                 </h3>
                 <p className="text-[11px] text-[#535775]">
                   Prescribed medications in {yearDisplayLabel}
@@ -729,9 +883,9 @@ export function TimelineAnatomySync({
                       {med.date ? formatShortDate(med.date) : 'Date unknown'}
                       {med.frequency ? ` · ${med.frequency}` : ''}
                     </p>
-                    {med.documentTitle && (
+                    {(med.sourceLabel || med.documentTitle) && (
                       <p className="text-[10.5px] text-[#7A7E96] truncate mt-0.5">
-                        {med.documentTitle}
+                        {med.sourceLabel || med.documentTitle}
                       </p>
                     )}
                   </div>
@@ -826,6 +980,8 @@ export function TimelineAnatomySync({
           )}
         </section>
       </div>
+      </>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getDigitTranslatePercent, splitOdometerChars } from '../../lib/numberOdometer'
+import { getDigitTranslatePercent, odometerScreenText, splitOdometerChars } from '../../lib/numberOdometer'
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
@@ -8,11 +8,12 @@ const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
  * - Tabular figures (`tabular-nums`) for zero horizontal jitter.
  * - ZERO animation on first paint; rolls digits via GPU `transform` only on subsequent value changes.
  * - Respects `prefers-reduced-motion` and never uses `transition: all`.
+ * - Digit glyphs are CSS-generated so page/screen text never dumps "0 1 2 … 9".
  */
 export function NumberOdometer({ value, className = '' }) {
   const numericValue =
     value === null || value === undefined || value === '' ? 0 : value
-  const strValue = String(numericValue)
+  const strValue = odometerScreenText(numericValue)
   const chars = splitOdometerChars(numericValue)
 
   const prevValueRef = useRef(strValue)
@@ -53,10 +54,9 @@ export function NumberOdometer({ value, className = '' }) {
                 {DIGITS.map((d) => (
                   <span
                     key={d}
-                    className="flex h-[1.08em] items-center justify-center leading-none"
-                  >
-                    {d}
-                  </span>
+                    data-digit={d}
+                    className="odometer-digit flex h-[1.08em] items-center justify-center leading-none"
+                  />
                 ))}
               </span>
             </span>

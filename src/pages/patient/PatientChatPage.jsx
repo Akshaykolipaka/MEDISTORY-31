@@ -21,7 +21,7 @@ export function PatientChatPage() {
   return (
     <AppShell
       title="Ask Medistory AI"
-      subtitle="Gemini-powered clinical Q&A grounded strictly in your uploaded medical PDFs"
+      subtitle="Ask questions grounded in your uploaded medical reports"
       navItems={PATIENT_NAV}
     >
       <ChatTab

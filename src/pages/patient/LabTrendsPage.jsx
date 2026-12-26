@@ -45,7 +45,9 @@ export function LabTrendsPage() {
     loadRecord()
   }, [])
 
-  const labs = (facts || []).filter((f) => f.category === 'lab' || f.category === 'observation')
+  const labs = (facts || []).filter((f) =>
+    ['lab', 'observation', 'vital'].includes(String(f.category || '').toLowerCase())
+  )
   const series = buildLabTrendSeries(labs)
 
   return (

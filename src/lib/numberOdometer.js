@@ -13,3 +13,9 @@ export function getDigitTranslatePercent(digit) {
   const clamped = Number.isFinite(digit) ? Math.min(9, Math.max(0, Math.round(digit))) : 0
   return clamped === 0 ? 0 : -clamped * 10
 }
+
+/** Visible/accessible odometer text is only the current value, never 0–9 strips. */
+export function odometerScreenText(value) {
+  if (value === null || value === undefined || value === '') return '0'
+  return String(value)
+}

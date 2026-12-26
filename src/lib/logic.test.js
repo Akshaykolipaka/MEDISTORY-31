@@ -31,7 +31,6 @@ import {
   ANATOMY_LAYERS,
   computeLayerVisibility,
   getGenderProportions,
-  matchFactsToRegionStrict,
   resolveCameraPreset,
 } from './anatomyModel3D.js'
 import {
@@ -68,8 +67,22 @@ import {
 } from './themeWipe.js'
 import {
   getDigitTranslatePercent,
+  odometerScreenText,
   splitOdometerChars,
 } from './numberOdometer.js'
+import { groupNavItems, PATIENT_NAV } from './nav.js'
+import {
+  consentStripLabel,
+  filterDocuments,
+  formatDocumentTitle,
+  formatPageCount,
+  formatProcessingStatus,
+  friendlyAttentionSeverity,
+  friendlyAttentionTitle,
+  processedReportsLabel,
+} from './patientUi.js'
+import { keywordMatchesHaystack, matchFactsToRegionStrict } from './anatomyModel3D.js'
+import { CLINICAL_BODY_REGIONS } from './timelineAnatomy.js'
 import {
   WORKSPACE_LOADER_BPM,
   WORKSPACE_LOADER_CYCLE_MS,
@@ -1199,9 +1212,11 @@ import {
   extractTabletsUsed,
   extractConsultedDoctors,
   buildYearHistorySummary,
+  classifyFindingKind,
+  groupFindingsByKind,
 } from './yearHistorySummary.js'
 
-test('buildYearOptions spans earliest disease/report year up to currentYear', () => {
+test('buildYearOptions lists only years that have records', () => {
   const documents = [
     { id: 'doc-2026', filename: 'Knee_Ortho_Rx.pdf', document_date: '2026-04-12' },
     { id: 'doc-2023', filename: 'Cardiology_Summary.pdf', document_date: '2023-08-20' },
@@ -1215,14 +1230,13 @@ test('buildYearOptions spans earliest disease/report year up to currentYear', ()
   assert.equal(options[0].documentCount, 2)
   assert.deepEqual(
     options.slice(1).map((o) => o.year),
-    [2026, 2025, 2024, 2023, 2022, 2021]
+    [2026, 2023, 2021]
   )
   const opt2026 = options.find((o) => o.value === '2026')
   assert.equal(opt2026.documentCount, 1)
   assert.match(opt2026.label, /2026 \(1 prescription\)/)
-  const opt2025 = options.find((o) => o.value === '2025')
-  assert.equal(opt2025.documentCount, 0)
-  assert.equal(opt2025.label, '2025')
+  assert.equal(options.find((o) => o.value === '2025'), undefined)
+  assert.equal(options.find((o) => o.value === '2024'), undefined)
 })
 
 test('filterHistoryByYear scopes documents and facts to the chosen year', () => {
@@ -1296,7 +1310,7 @@ test('buildPrescriptionHighlightTarget + computeAnatomyHighlights highlights exa
   assert.ok(!result.selectedPartIds.includes('patella_r'))
   assert.ok(!result.selectedPartIds.includes('heart_1'))
   assert.equal(result.conditionHighlights.patella_l, 'high')
-  assert.equal(result.activeHighlightMeta.label, 'Deccan Care Hospital Knee Rx')
+  assert.equal(result.activeHighlightMeta.label, 'Deccan Care Hospital · Apr 12, 2026')
 
   const unmapped = buildPrescriptionHighlightTarget({ doc: docUnmapped, facts })
   assert.equal(unmapped.hasMappedBodyPart, false)
@@ -1380,4 +1394,118 @@ test('extractAffectedBodyParts, extractTabletsUsed, and extractConsultedDoctors 
   assert.equal(full.prescriptions.length, 2)
   assert.equal(full.tabletsUsed.length, 2)
   assert.equal(full.consultedDoctors.length, 2)
+})
+
+test('patient nav groups eight items into three labeled sections', () => {
+  const groups = groupNavItems(PATIENT_NAV)
+  assert.deepEqual(
+    groups.map((g) => g.section),
+    ['My Health', 'Records & AI', 'Sharing & Account']
+  )
+  assert.deepEqual(
+    groups.map((g) => g.items.map((item) => item.label)),
+    [
+      ['Dashboard', 'My History', 'Lab Trends'],
+      ['Ask AI', 'My Documents'],
+      ['MedistoryID', 'Doctor Access', 'Profile'],
+    ]
+  )
+})
+
+test('odometer screen text never dumps the 0-9 digit strip', () => {
+  assert.equal(odometerScreenText(19), '19')
+  assert.equal(odometerScreenText(''), '0')
+  assert.doesNotMatch(odometerScreenText(4), /0 1 2 3 4 5 6 7 8 9/)
+})
+
+test('EEG routine and epilepsy map to Brain & Nerves, never Kidneys & Renal', () => {
+  const neuro = CLINICAL_BODY_REGIONS.find((r) => r.id === 'neuro')
+  const renal = CLINICAL_BODY_REGIONS.find((r) => r.id === 'renal')
+  const facts = [
+    { id: 'epi', name: 'Epilepsy', category: 'diagnosis', verification_status: 'verified' },
+    { id: 'eeg', name: 'EEG (routine)', category: 'procedure', verification_status: 'verified' },
+  ]
+  assert.equal(keywordMatchesHaystack('eeg (routine)', 'uti'), false)
+  assert.deepEqual(
+    matchFactsToRegionStrict(facts, neuro.keywords).map((f) => f.id).sort(),
+    ['eeg', 'epi']
+  )
+  assert.deepEqual(matchFactsToRegionStrict(facts, renal.keywords), [])
+})
+
+test('body-part findings separate conditions from procedures and instructions', () => {
+  assert.equal(classifyFindingKind({ category: 'diagnosis', name: 'Epilepsy' }), 'condition')
+  assert.equal(classifyFindingKind({ category: 'procedure', name: 'MRI brain' }), 'procedure')
+  assert.equal(classifyFindingKind({ name: 'Right Splint immobilization' }), 'procedure')
+  const grouped = groupFindingsByKind([
+    { id: '1', name: 'Epilepsy', kind: 'condition' },
+    { id: '2', name: 'MRI brain', kind: 'procedure' },
+    { id: '3', name: 'Right Splint immobilization', kind: 'procedure' },
+  ])
+  assert.deepEqual(grouped.conditions.map((f) => f.name), ['Epilepsy'])
+  assert.deepEqual(grouped.procedures.map((f) => f.name), ['MRI brain', 'Right Splint immobilization'])
+})
+
+test('consulted doctors drop hospital-only rows when a named doctor at that hospital exists', () => {
+  const doctors = extractConsultedDoctors({
+    documents: [
+      {
+        id: 'd1',
+        filename: 'Skyline_Visit.pdf',
+        hospital_name: 'Skyline General Hospital',
+        doctor_name: 'Dr. Kavya Menon',
+        document_date: '2025-04-02',
+      },
+      {
+        id: 'd2',
+        filename: 'Skyline_Lab.pdf',
+        hospital_name: 'Skyline General Hospital',
+        document_date: '2025-05-11',
+      },
+    ],
+    facts: [],
+  })
+  assert.equal(doctors.length, 1)
+  assert.equal(doctors[0].doctorName, 'Dr. Kavya Menon')
+  assert.equal(doctors[0].facilityName, 'Skyline General Hospital')
+})
+
+test('patient document labels, status copy, filters, and attention wording stay human-readable', () => {
+  assert.equal(
+    formatDocumentTitle({
+      filename: 'Screenshot_2025-04-02.png.pdf',
+      hospital_name: 'City Care Hospital',
+      document_date: '2025-04-02',
+    }),
+    'City Care Hospital · Apr 2, 2025'
+  )
+  assert.equal(formatPageCount(1), '1 page')
+  assert.equal(formatPageCount(2), '2 pages')
+  assert.equal(formatProcessingStatus('done'), 'Processed')
+  assert.equal(processedReportsLabel([{ processing_status: 'done' }, { processing_status: 'failed' }]), '1 processed report')
+  assert.equal(friendlyAttentionTitle({ type: 'partial_or_unknown_date' }), 'A record is missing a clear date')
+  assert.equal(friendlyAttentionSeverity('MEDIUM'), 'Worth reviewing')
+  assert.equal(consentStripLabel({ activeCount: 1, pendingCount: 0 }), '1 active doctor · Manage access')
+  const filtered = filterDocuments(
+    [
+      { id: 'a', filename: 'a.pdf', hospital_name: 'City Care Hospital', document_date: '2025-04-02', processing_status: 'done' },
+      { id: 'b', filename: 'b.pdf', hospital_name: 'Other Clinic', document_date: '2024-01-01', processing_status: 'done' },
+    ],
+    { query: 'city', year: '2025', hospital: 'City Care Hospital' }
+  )
+  assert.deepEqual(filtered.map((d) => d.id), ['a'])
+})
+
+test('lab trends split blood pressure into systolic and diastolic series and skip imaging', () => {
+  const series = buildLabTrendSeries([
+    { name: 'Blood Pressure', value: '128/80', unit: 'mmHg', event_date: '2024-03-14', category: 'vital' },
+    { name: 'Blood Pressure', value: '122/78', unit: 'mmHg', event_date: '2024-09-01', category: 'vital' },
+    { name: 'MRI brain', value: '1', event_date: '2024-03-14', category: 'imaging' },
+    { name: 'MRI brain', value: '1', event_date: '2024-09-01', category: 'imaging' },
+  ])
+  assert.deepEqual(
+    series.map((s) => s.key).sort(),
+    ['diastolic_bp', 'systolic_bp']
+  )
+  assert.equal(series.find((s) => s.key === 'systolic_bp').points.length, 2)
 })
