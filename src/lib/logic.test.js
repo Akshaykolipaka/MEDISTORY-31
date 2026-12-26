@@ -105,6 +105,7 @@ import {
   factsForDocument,
 } from './uploadReview.js'
 import { alreadyProcessed, shouldConfirmIdentity } from './processStatus.js'
+import { uniqueDocumentCitations } from './citations.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -1146,4 +1147,65 @@ test('already processed reports skip re-analysis and identity warnings are recog
     true
   )
   assert.equal(shouldConfirmIdentity('Processing failed: TimeoutError'), false)
+})
+
+test('uniqueDocumentCitations shows one pill when several medications share a document', () => {
+  const sharedDoc = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  const otherDoc = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+  const citations = [
+    {
+      fact_id: '11111111-1111-1111-1111-111111111111',
+      document_id: sharedDoc,
+      document_filename: 'WhatsApp_Image_2026-12-24_at_11.46.38_PM.jpeg.pdf',
+      document_date: null,
+      source_page: 1,
+      source_text: 'Pantop',
+      citation_label: 'WhatsApp_Image_2026-12-24_at_11.46.38_PM.jpeg.pdf · date unknown · p.1',
+      name: 'Pantop',
+      category: 'medication',
+    },
+    {
+      fact_id: '22222222-2222-2222-2222-222222222222',
+      document_id: sharedDoc,
+      document_filename: 'WhatsApp_Image_2026-12-24_at_11.46.38_PM.jpeg.pdf',
+      document_date: null,
+      source_page: 1,
+      source_text: 'Dolo',
+      citation_label: 'WhatsApp_Image_2026-12-24_at_11.46.38_PM.jpeg.pdf · date unknown · p.1',
+      name: 'Dolo',
+      category: 'medication',
+    },
+    {
+      fact_id: '33333333-3333-3333-3333-333333333333',
+      document_id: sharedDoc,
+      document_filename: 'WhatsApp_Image_2026-12-24_at_11.46.38_PM.jpeg.pdf',
+      document_date: null,
+      source_page: 1,
+      source_text: 'Zerodol',
+      citation_label: 'WhatsApp_Image_2026-12-24_at_11.46.38_PM.jpeg.pdf · date unknown · p.1',
+      name: 'Zerodol',
+      category: 'medication',
+    },
+    {
+      fact_id: '44444444-4444-4444-4444-444444444444',
+      document_id: otherDoc,
+      document_filename: 'lab_report.pdf',
+      document_date: '2026-01-02',
+      source_page: 2,
+      source_text: 'HbA1c 7.4',
+      citation_label: 'lab_report.pdf · 2026-01-02 · p.2',
+      name: 'HbA1c',
+      category: 'lab',
+    },
+  ]
+
+  const unique = uniqueDocumentCitations(citations)
+  assert.equal(unique.length, 2)
+  assert.equal(unique[0].document_id, sharedDoc)
+  assert.equal(unique[0].fact_id, '11111111-1111-1111-1111-111111111111')
+  assert.equal(unique[0].source_page, 1)
+  assert.equal(unique[0].source_text, 'Pantop')
+  assert.equal(unique[1].document_id, otherDoc)
+  assert.equal(uniqueDocumentCitations([]).length, 0)
+  assert.equal(uniqueDocumentCitations(null).length, 0)
 })

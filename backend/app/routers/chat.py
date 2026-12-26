@@ -8,7 +8,7 @@ from app.core.audit import write_audit_log
 from app.core.auth import AuthenticatedUser, get_supabase_admin
 from app.core.rate_limit import enforce_ai_user_limit
 from app.core.security import AppError
-from app.services.chat_service import ask_patient_chat, resolve_citations_server_side
+from app.services.chat_service import ask_patient_chat, resolve_citations_server_side, unique_document_citations
 
 router = APIRouter(tags=["chat"])
 
@@ -80,11 +80,14 @@ def get_conversation_history(patient_id: str, owner_id: str) -> list[dict]:
     )
     msgs_by_conv: dict[str, list[dict]] = {}
     for m in messages:
-        if m["sender"] == "assistant" and m.get("cited_fact_ids"):
+        if m["sender"] == "assistant":
             m_content = dict(m.get("content") or {})
-            if not m_content.get("citations"):
-                m_content["citations"] = resolve_citations_server_side(patient_id, m["cited_fact_ids"])
-            m["content"] = m_content
+            citations = m_content.get("citations")
+            if not citations and m.get("cited_fact_ids"):
+                citations = resolve_citations_server_side(patient_id, m["cited_fact_ids"])
+            if citations:
+                m_content["citations"] = unique_document_citations(citations)
+                m["content"] = m_content
         msgs_by_conv.setdefault(m["conversation_id"], []).append(m)
 
     for c in convs:

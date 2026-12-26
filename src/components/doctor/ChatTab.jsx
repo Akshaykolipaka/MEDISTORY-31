@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ExternalLink, MessageSquare, Send, Sparkles } from 'lucide-react'
 import { apiRequest } from '../../lib/api'
+import { uniqueDocumentCitations } from '../../lib/citations'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../ui/States'
 import { DaylightWaveBackdrop } from '../ui/DaylightAccents'
@@ -145,8 +146,9 @@ export function ChatTab({
           />
         ) : (
           <div className="space-y-4 max-h-[540px] overflow-y-auto overscroll-contain pr-1">
-            {messages.map((msg) =>
-              msg.sender === 'doctor' ? (
+            {messages.map((msg) => {
+              const citationPills = uniqueDocumentCitations(msg.content?.citations)
+              return msg.sender === 'doctor' ? (
                 <div key={msg.id} className="flex justify-end">
                   <div className="max-w-[min(100%,36rem)] min-w-0 rounded-[20px] rounded-br-md bg-[#1525A8] px-4 sm:px-5 py-3 text-sm text-[#F6F2DF] shadow-pill break-anywhere">
                     {msg.content?.text}
@@ -193,11 +195,11 @@ export function ChatTab({
                     </p>
                   )}
 
-                  {msg.content?.citations?.length > 0 && (
+                  {citationPills.length > 0 && (
                     <div className="pt-2 flex flex-wrap gap-2">
-                      {msg.content.citations.map((cit) => (
+                      {citationPills.map((cit) => (
                         <button
-                          key={cit.fact_id}
+                          key={cit.document_id || cit.fact_id}
                           type="button"
                           onClick={() =>
                             onOpenDocument(cit.document_id, cit.source_page, cit.bbox, cit.source_text)
@@ -215,7 +217,7 @@ export function ChatTab({
                   )}
                 </div>
               )
-            )}
+            })}
 
             {sending && (
               <div className="rounded-ios bg-pale-lavender/80 px-4 py-3 text-xs text-secondary-navy animate-pulse">
