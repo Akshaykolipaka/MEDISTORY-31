@@ -14,9 +14,21 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState(null)
+  const [handoffActive, setHandoffActive] = useState(false)
+  const [handoffCaption, setHandoffCaption] = useState('')
   const toast = useToast()
   const idleTimerRef = useRef(null)
   const inFlightRef = useRef({ token: null, promise: null })
+
+  const beginWorkspaceHandoff = useCallback((caption = 'Checking clinical vitals...') => {
+    setHandoffCaption(caption)
+    setHandoffActive(true)
+  }, [])
+
+  const endWorkspaceHandoff = useCallback(() => {
+    setHandoffActive(false)
+    setHandoffCaption('')
+  }, [])
 
   const loadBackendProfile = useCallback(async (accessToken = null) => {
     const key = accessToken || '__session__'
@@ -57,6 +69,8 @@ export function AuthProvider({ children }) {
       setProfile(null)
       setProfileError(null)
       setProfileLoading(false)
+      setHandoffActive(false)
+      setHandoffCaption('')
       if (reason === 'idle') {
         toast.info('Signed out after 15 minutes of inactivity.')
       }
@@ -72,6 +86,8 @@ export function AuthProvider({ children }) {
       setProfile(null)
       setProfileError(null)
       setProfileLoading(false)
+      setHandoffActive(false)
+      setHandoffCaption('')
       setLoading(false)
     }
 
@@ -170,6 +186,10 @@ export function AuthProvider({ children }) {
     loading,
     profileLoading,
     profileError,
+    handoffActive,
+    handoffCaption,
+    beginWorkspaceHandoff,
+    endWorkspaceHandoff,
     refreshProfile: loadBackendProfile,
     signOut,
   }

@@ -58,6 +58,17 @@ import {
   getDigitTranslatePercent,
   splitOdometerChars,
 } from './numberOdometer.js'
+import {
+  WORKSPACE_LOADER_BPM,
+  WORKSPACE_LOADER_CYCLE_MS,
+  heartbeatPulse,
+  isProtectedWorkspacePath,
+  isWorkspaceSessionReady,
+  remainingHoldMs,
+  sampleLeadII,
+  shouldHoldWorkspaceLoader,
+  workspaceLoaderCaption,
+} from './ecgWaveform.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -496,4 +507,121 @@ test('voiceCommands parses dark, light, and toggle theme commands in English, Hi
   // Existing navigation commands are unaffected
   assert.equal(parseVoiceIntent('go home').type, 'navigate')
   assert.equal(parseVoiceIntent('scroll down').type, 'scroll')
+})
+
+test('sampleLeadII traces a Lead-II P-Q-R-S-T complex at 72 BPM', () => {
+  assert.equal(WORKSPACE_LOADER_BPM, 72)
+  assert.ok(Math.abs(WORKSPACE_LOADER_CYCLE_MS - 833.333) < 0.01)
+
+  const baseline = sampleLeadII(0.02)
+  const pWave = sampleLeadII(0.158)
+  const qWave = sampleLeadII(0.272)
+  const rWave = sampleLeadII(0.308)
+  const sWave = sampleLeadII(0.344)
+  const tWave = sampleLeadII(0.518)
+
+  assert.ok(Math.abs(baseline) < 0.05)
+  assert.ok(pWave > 0.12)
+  assert.ok(qWave < -0.08)
+  assert.ok(rWave > 0.9)
+  assert.ok(sWave < -0.2)
+  assert.ok(tWave > 0.2)
+  assert.ok(rWave > pWave && rWave > tWave)
+})
+
+test('heartbeatPulse peaks on the R wave and stays quiet in diastole', () => {
+  assert.ok(heartbeatPulse(0.308) > 0.9)
+  assert.ok(heartbeatPulse(0.02) < 0.05)
+  assert.ok(heartbeatPulse(0.7) < 0.05)
+})
+
+test('workspace loader holds through post-auth handoff and protected bootstrap', () => {
+  assert.equal(isProtectedWorkspacePath('/doctor'), true)
+  assert.equal(isProtectedWorkspacePath('/patient/history'), true)
+  assert.equal(isProtectedWorkspacePath('/admin/audit'), true)
+  assert.equal(isProtectedWorkspacePath('/signin'), false)
+  assert.equal(isProtectedWorkspacePath('/'), false)
+
+  assert.equal(
+    shouldHoldWorkspaceLoader({
+      handoffActive: true,
+      loading: false,
+      session: { access_token: 't' },
+      profile: null,
+      pathname: '/signin',
+    }),
+    true
+  )
+
+  assert.equal(
+    shouldHoldWorkspaceLoader({
+      loading: true,
+      pathname: '/doctor',
+    }),
+    true
+  )
+
+  assert.equal(
+    shouldHoldWorkspaceLoader({
+      loading: false,
+      session: { access_token: 't' },
+      profile: null,
+      pathname: '/patient',
+    }),
+    true
+  )
+
+  assert.equal(
+    shouldHoldWorkspaceLoader({
+      loading: true,
+      pathname: '/',
+    }),
+    false
+  )
+
+  assert.equal(
+    isWorkspaceSessionReady({
+      loading: false,
+      session: { access_token: 't' },
+      profile: { role: 'doctor' },
+      pathname: '/doctor',
+    }),
+    true
+  )
+
+  assert.equal(
+    shouldHoldWorkspaceLoader({
+      handoffActive: true,
+      loading: false,
+      session: { access_token: 't' },
+      profile: { role: 'doctor' },
+      pathname: '/doctor',
+    }),
+    false
+  )
+
+  assert.equal(
+    shouldHoldWorkspaceLoader({
+      handoffActive: true,
+      loading: false,
+      session: { access_token: 't' },
+      profile: null,
+      profileError: { status: 0 },
+      pathname: '/signin',
+    }),
+    false
+  )
+})
+
+test('workspace loader minimum hold and captions stay deterministic', () => {
+  assert.equal(remainingHoldMs(1000, 1400, 980), 580)
+  assert.equal(remainingHoldMs(1000, 2200, 980), 0)
+  assert.equal(
+    workspaceLoaderCaption({ handoffCaption: 'Checking clinical vitals...' }),
+    'Checking clinical vitals...'
+  )
+  assert.equal(
+    workspaceLoaderCaption({ profile: { role: 'patient' } }),
+    'Preparing your Medistory workspace...'
+  )
 })

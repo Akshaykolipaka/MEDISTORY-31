@@ -170,7 +170,7 @@ export function RoleAuthPanel({
   const [submitting, setSubmitting] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const { profile, refreshProfile, signOut } = useAuth()
+  const { profile, refreshProfile, signOut, beginWorkspaceHandoff, endWorkspaceHandoff } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
 
@@ -188,6 +188,7 @@ export function RoleAuthPanel({
       .then(async (result) => {
         if (!active || !result?.user) return
         setGoogleLoading(true)
+        beginWorkspaceHandoff('Checking clinical vitals...')
         try {
           let intendedRole = 'patient'
           let intendedSpecialty = null
@@ -207,6 +208,7 @@ export function RoleAuthPanel({
           }
 
           const token = await result.user.getIdToken()
+          beginWorkspaceHandoff('Checking clinical vitals...')
           const onboarded = await apiRequest('/auth/onboard', {
             method: 'POST',
             body: {
@@ -216,12 +218,19 @@ export function RoleAuthPanel({
             },
             accessToken: token,
           })
-          await refreshProfile(token)
+          const me = await refreshProfile(token)
           if (!active) return
+          if (!me) {
+            endWorkspaceHandoff()
+            setErrorMsg('Signed in, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
+            return
+          }
           toast.success(`Signed in with Google as ${onboarded.role}.`)
+          beginWorkspaceHandoff('Preparing your Medistory workspace...')
           navigate(intendedRedirect || safeRedirect || roleHomePath(onboarded.role), { replace: true })
         } catch (err) {
           if (!active) return
+          endWorkspaceHandoff()
           await signOut()
           setErrorMsg(err?.message || 'Google sign-in failed.')
         } finally {
@@ -235,13 +244,23 @@ export function RoleAuthPanel({
     return () => {
       active = false
     }
-  }, [navigate, refreshProfile, safeRedirect, signOut, toast])
+  }, [beginWorkspaceHandoff, endWorkspaceHandoff, navigate, refreshProfile, safeRedirect, signOut, toast])
 
   useEffect(() => {
     if (autoRedirectIfAuthenticated && !submitting && !googleLoading && profile?.role && !errorMsg) {
+      beginWorkspaceHandoff('Preparing your Medistory workspace...')
       navigate(safeRedirect || roleHomePath(profile.role), { replace: true })
     }
-  }, [autoRedirectIfAuthenticated, profile, submitting, googleLoading, errorMsg, navigate, safeRedirect])
+  }, [
+    autoRedirectIfAuthenticated,
+    beginWorkspaceHandoff,
+    profile,
+    submitting,
+    googleLoading,
+    errorMsg,
+    navigate,
+    safeRedirect,
+  ])
 
   const activeRoleMeta = ROLE_OPTIONS.find((r) => r.id === selectedRole) || ROLE_OPTIONS[0]
 
@@ -270,6 +289,7 @@ export function RoleAuthPanel({
       if (authMode === 'signup') {
         const cleanName = fullName.trim()
         const cred = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
+        beginWorkspaceHandoff('Checking clinical vitals...')
         if (cleanName) {
           await updateProfile(cred.user, { displayName: cleanName })
         }
@@ -283,22 +303,31 @@ export function RoleAuthPanel({
           },
           accessToken: token,
         })
-        await refreshProfile(token)
+        const me = await refreshProfile(token)
+        if (!me) {
+          endWorkspaceHandoff()
+          setErrorMsg('Account created, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
+          return
+        }
         toast.success(`Account created as ${onboarded.role}.`)
+        beginWorkspaceHandoff('Preparing your Medistory workspace...')
         navigate(safeRedirect || roleHomePath(onboarded.role), { replace: true })
         return
       }
 
       const cred = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
+      beginWorkspaceHandoff('Checking clinical vitals...')
       const token = await cred.user.getIdToken()
       const me = await refreshProfile(token)
 
       if (!me) {
+        endWorkspaceHandoff()
         setErrorMsg('Signed in, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
         return
       }
 
       if (me.role !== selectedRole) {
+        endWorkspaceHandoff()
         await signOut()
         setErrorMsg(
           `This account is registered as "${me.role}", not "${selectedRole}". Switch role to "${me.role}" to log in.`
@@ -308,8 +337,10 @@ export function RoleAuthPanel({
       }
 
       toast.success(`Signed in as ${me.role}.`)
+      beginWorkspaceHandoff('Preparing your Medistory workspace...')
       navigate(safeRedirect || roleHomePath(me.role), { replace: true })
     } catch (err) {
+      endWorkspaceHandoff()
       if (err?.status === 0) {
         setErrorMsg(err.message)
         toast.error('Backend unavailable.')
@@ -354,6 +385,7 @@ export function RoleAuthPanel({
       }
 
       const cred = await signInWithPopup(firebaseAuth, googleProvider)
+      beginWorkspaceHandoff('Checking clinical vitals...')
       const token = await cred.user.getIdToken()
       const onboarded = await apiRequest('/auth/onboard', {
         method: 'POST',
@@ -364,10 +396,17 @@ export function RoleAuthPanel({
         },
         accessToken: token,
       })
-      await refreshProfile(token)
+      const me = await refreshProfile(token)
+      if (!me) {
+        endWorkspaceHandoff()
+        setErrorMsg('Signed in, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
+        return
+      }
       toast.success(`Signed in with Google as ${onboarded.role}.`)
+      beginWorkspaceHandoff('Preparing your Medistory workspace...')
       navigate(safeRedirect || roleHomePath(onboarded.role), { replace: true })
     } catch (err) {
+      endWorkspaceHandoff()
       if (err?.code === 'auth/popup-blocked') {
         try {
           await signInWithRedirect(firebaseAuth, googleProvider)

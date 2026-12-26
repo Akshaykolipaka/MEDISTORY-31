@@ -14,7 +14,7 @@ export function SetPasswordPage({ mode = 'reset' }) {
   const [confirm, setConfirm] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const { refreshProfile } = useAuth()
+  const { refreshProfile, beginWorkspaceHandoff, endWorkspaceHandoff } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -50,10 +50,13 @@ export function SetPasswordPage({ mode = 'reset' }) {
         setErrorMsg(error.message)
         return
       }
+      beginWorkspaceHandoff('Preparing your Medistory workspace...')
       const me = await refreshProfile()
       toast.success('Password updated successfully.')
       navigate(me ? roleHomePath(me.role) : '/login', { replace: true })
+      if (!me) endWorkspaceHandoff()
     } catch (err) {
+      endWorkspaceHandoff()
       setErrorMsg(err?.message || 'Unable to update password.')
     } finally {
       setSubmitting(false)

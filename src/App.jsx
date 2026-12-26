@@ -7,6 +7,7 @@ import { AuthProvider } from './context/AuthContext'
 import { ClinicalFocusProvider } from './context/ClinicalFocusContext'
 import { VoiceAgentProvider } from './context/VoiceAgentContext'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
+import { WorkspaceLoaderGate } from './components/auth/WorkspaceLoaderGate'
 import { HeroVideoBackdrop } from './components/ui/HeroVideoBackdrop'
 import { LandingPage } from './pages/LandingPage'
 import { SignInPage } from './pages/SignInPage'
@@ -56,6 +57,7 @@ export default function App() {
             <CustomCursor />
             <BrowserRouter>
               <VoiceAgentProvider>
+                <WorkspaceLoaderGate />
                 <Routes>
                   <Route element={<PublicVideoLayout />}>
                     <Route path="/" element={<LandingPage />} />

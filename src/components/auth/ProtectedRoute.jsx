@@ -1,6 +1,5 @@
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { LoadingSkeleton } from '../ui/States'
 
 export function roleHomePath(role) {
   if (role === 'admin') return '/admin'
@@ -13,11 +12,7 @@ export function ProtectedRoute({ allowedRoles, children }) {
   const { session, profile, loading, profileLoading, profileError, refreshProfile } = useAuth()
 
   if (loading || (session && profileLoading && !profile)) {
-    return (
-      <div className="min-h-screen bg-warm-canvas p-8 max-w-4xl mx-auto">
-        <LoadingSkeleton rows={4} />
-      </div>
-    )
+    return <div className="min-h-screen bg-[var(--surface-page)]" aria-hidden="true" />
   }
 
   if (!session) {
