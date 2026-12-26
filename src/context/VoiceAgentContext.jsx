@@ -19,8 +19,10 @@ import {
 } from '../lib/voiceCommands'
 import {
   briefVoiceReply,
+  detectBodyPartRequest,
   findCatalogElement,
   resolveUiVoiceRequest,
+  resolveVoiceLanguage,
 } from '../lib/uiVoiceCatalog'
 
 const VoiceAgentContext = createContext(null)
@@ -188,25 +190,25 @@ export function VoiceAgentProvider({ children }) {
     setTtsState('idle')
   }, [])
 
-  const speakPipelineText = useCallback(async (text) => {
+  const speakPipelineText = useCallback(async (text, spokenLanguage = null) => {
     const spoken = String(text || '').trim()
     if (!spoken) return
     usedPipelinePlaybackRef.current = true
     setTtsState('speaking')
     try {
-      await pipelineRef.current.speak(spoken)
+      await pipelineRef.current.speak(spoken, spokenLanguage ? { language: spokenLanguage } : undefined)
     } finally {
       if (pipelineRef.current.playback !== 'paused') setTtsState('idle')
     }
   }, [])
 
   const speakText = useCallback(
-    (text) => {
+    (text, spokenLanguage = null) => {
       // Every spoken reply goes through backend TTS (/api/voice/tts, ElevenLabs configured voice)
       // first. The pipeline falls back to the browser voice only when backend audio is
       // unavailable (for example when signed out or offline).
       if (!text) return
-      void speakPipelineText(text)
+      void speakPipelineText(text, spokenLanguage || resolveVoiceLanguage(text, language))
     },
     [speakPipelineText]
   )
@@ -284,7 +286,7 @@ export function VoiceAgentProvider({ children }) {
   )
 
   const runClinicalQuery = useCallback(
-    async (rawQuery) => {
+    async (rawQuery, queryLanguage = null) => {
       const clinicalQuery = String(rawQuery || '').trim()
       if (!patientId) {
         await finishClinicalReply(NO_PATIENT_OPEN_MESSAGE)
@@ -325,6 +327,7 @@ export function VoiceAgentProvider({ children }) {
 
         const donePayload = await pipelineRef.current.askStream(clinicalQuery, {
           signal: controller.signal,
+          language: queryLanguage || undefined,
           onDone: (done) => {
             if (done?.search) {
               focus.setSearchResult(done.search)
@@ -368,6 +371,10 @@ export function VoiceAgentProvider({ children }) {
       setMatches([])
       setStatus('thinking')
 
+      // Hindi/Telugu speech is detected from its script even if the dropdown is on English.
+      const utteranceLanguage = resolveVoiceLanguage(text, language)
+      if (utteranceLanguage !== language) setLanguage(utteranceLanguage)
+
       const intent = parseVoiceIntent(text, {
         role: profile?.role || null,
         pathname: location.pathname,
@@ -377,7 +384,7 @@ export function VoiceAgentProvider({ children }) {
         if (intent.type === 'navigate') {
           setReplyText(intent.label)
           setStatus('result')
-          speakText(intent.label)
+          speakText(intent.label, utteranceLanguage)
           navigate(intent.to)
           return
         }
@@ -385,7 +392,7 @@ export function VoiceAgentProvider({ children }) {
         if (intent.type === 'back') {
           setReplyText(intent.label)
           setStatus('result')
-          speakText(intent.label)
+          speakText(intent.label, utteranceLanguage)
           navigate(-1)
           return
         }
@@ -394,7 +401,7 @@ export function VoiceAgentProvider({ children }) {
           const delta = Math.round(window.innerHeight * 0.65) * (intent.direction === 'down' ? 1 : -1)
           setReplyText(intent.label)
           setStatus('result')
-          speakText(intent.label)
+          speakText(intent.label, utteranceLanguage)
           window.scrollBy({
             top: delta,
             behavior: prefersReducedMotionNow() ? 'auto' : 'smooth',
@@ -407,12 +414,12 @@ export function VoiceAgentProvider({ children }) {
           if (openedNow) {
             setReplyText('Opening Camera Capture.')
             setStatus('result')
-            speakText('Opening Camera Capture.')
+            speakText('Opening Camera Capture.', utteranceLanguage)
             return
           }
           setReplyText(intent.label)
           setStatus('result')
-          speakText(intent.label)
+          speakText(intent.label, utteranceLanguage)
           navigate(intent.fallbackRoute)
           if (intent.fallbackRoute !== '/signin') {
             window.setTimeout(() => {
@@ -436,7 +443,7 @@ export function VoiceAgentProvider({ children }) {
           }
           setReplyText(label)
           setStatus('result')
-          speakText(label)
+          speakText(label, utteranceLanguage)
           return
         }
 
@@ -446,7 +453,7 @@ export function VoiceAgentProvider({ children }) {
           const onPage = onDoctorChart ? null : document.querySelector('[data-testid="anatomy-explorer"]')
           setReplyText(intent.label)
           setStatus('result')
-          speakText(intent.label)
+          speakText(intent.label, utteranceLanguage)
           if (onPage) {
             onPage.scrollIntoView({
               behavior: prefersReducedMotionNow() ? 'auto' : 'smooth',
@@ -469,15 +476,52 @@ export function VoiceAgentProvider({ children }) {
           return
         }
 
+        // Body-part questions ("where is my left hand") open the 3D anatomy and highlight that part.
+        const bodyPart = detectBodyPartRequest(text, utteranceLanguage)
+        if (bodyPart) {
+          const role = profile?.role || null
+          const chart = /^\/doctor\/patients\/([^/?#]+)/.exec(location.pathname)
+          let route = null
+          if (role === 'doctor') route = chart ? `/doctor/patients/${chart[1]}?tab=anatomy` : '/doctor/history'
+          else if (role === 'patient') route = '/patient/history'
+          const answer =
+            role === 'doctor' && !chart
+              ? {
+                  'hi-IN': '3D मॉडल मरीज़ के चार्ट में है। पहले History से कोई मरीज़ खोलें।',
+                  'te-IN': '3D మోడల్ రోగి చార్ట్‌లో ఉంది. ముందుగా History నుండి ఒక రోగిని తెరవండి.',
+                }[utteranceLanguage] || "The 3D model is inside a patient's chart. Open a patient from History first."
+              : bodyPart.answer
+          setReplyText(answer)
+          setStatus('result')
+          speakText(answer, utteranceLanguage)
+          if (route && route !== `${location.pathname}${location.search || ''}`) navigate(route)
+          if (!(role === 'doctor' && !chart)) {
+            const fire = (attempt = 0) => {
+              if (document.querySelector('[data-testid="anatomy-explorer"], [data-testid="anatomy-3d-stage"]')) {
+                window.dispatchEvent(
+                  new CustomEvent('medistory:voice-body-part', {
+                    detail: { name: bodyPart.englishName, side: bodyPart.side },
+                  })
+                )
+                return
+              }
+              if (attempt < 12) window.setTimeout(() => fire(attempt + 1), 300)
+            }
+            window.setTimeout(() => fire(0), 300)
+          }
+          return
+        }
+
         // UI lookup: search the whole app catalog plus live controls on this page.
         const uiMatch = resolveUiVoiceRequest(text, {
           role: profile?.role || null,
           pathname: location.pathname,
+          language: utteranceLanguage,
         })
         if (uiMatch) {
           setReplyText(uiMatch.answer)
           setStatus('result')
-          speakText(uiMatch.answer)
+          speakText(uiMatch.answer, utteranceLanguage)
           const reveal = (attempt = 0) => {
             const target =
               uiMatch.kind === 'dom' && uiMatch.element?.isConnected
@@ -506,7 +550,7 @@ export function VoiceAgentProvider({ children }) {
         }
 
         // Clinical search stays patient-scoped and cites stored records.
-        runClinicalQuery(intent.query)
+        runClinicalQuery(intent.query, utteranceLanguage)
       }, 120)
     },
     [language, location.pathname, navigate, profile?.role, runClinicalQuery, speakText, theme, toggleTheme]

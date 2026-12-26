@@ -324,3 +324,50 @@ def test_pinned_snapshot_reuse_and_invalidation(fake_host):
     assert any(row["id"] == "should-not-appear-until-invalidated" for row in refreshed["facts"])
     assert get_pinned_snapshot(PATIENT_A, 1) is None
     assert get_pinned_snapshot(PATIENT_A, 2) is not None
+
+
+def test_script_language_detection_overrides_selected_language():
+    from voice_pipeline.engine import resolve_request_language
+
+    assert resolve_request_language("मेरा डॉक्यूमेंट किधर है", "en-IN") == "hi-IN"
+    assert resolve_request_language("నా డాక్యుమెంట్ ఎక్కడ ఉంది", "en-IN") == "te-IN"
+    assert resolve_request_language("where is my document", "te-IN") == "te-IN"
+
+
+def test_localized_record_lookup_phrases():
+    from voice_pipeline.engine import localize_answer_text
+
+    hi = localize_answer_text("No matching tablets or records were found in this patient's stored history. This is a stored-record lookup, not a diagnosis.", "hi-IN")
+    assert "नहीं मिला" in hi
+    assert "stored-record" not in hi
+    te = localize_answer_text("Documented Condition: Diabetes.", "te-IN")
+    assert "నమోదైన పరిస్థితి" in te
+
+
+def test_elevenlabs_402_falls_back_without_retries(monkeypatch):
+    import voice_pipeline.engine as engine
+
+    calls = []
+
+    class Resp:
+        status_code = 402
+        content = b""
+        text = '{"detail":{"message":"paid_plan_required"}}'
+
+        def json(self):
+            return {"detail": {"message": "paid_plan_required"}}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append(url)
+        return Resp()
+
+    class S:
+        ELEVENLABS_API_KEY = "test-key"
+        ELEVENLABS_VOICE_ID = "XA3P1cj7XJexe6Zq0ATX"
+
+    monkeypatch.setattr(engine, "get_settings", lambda: S())
+    import httpx
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    assert engine._elevenlabs_tts("नमस्ते", "hi-IN") is None
+    assert len(calls) == 1

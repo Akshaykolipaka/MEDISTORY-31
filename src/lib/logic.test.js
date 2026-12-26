@@ -1992,3 +1992,51 @@ test('voice replies stay brief and drop raw source id dumps', () => {
   assert.equal(brief, 'Metformin is documented. Dose 500 mg.')
   assert.doesNotMatch(brief, /Sources:/)
 })
+
+import {
+  detectBodyPartRequest,
+  detectVoiceLanguage,
+  resolveVoiceLanguage,
+} from './uiVoiceCatalog.js'
+
+test('Hindi UI questions find the matching page even when the dropdown is English', () => {
+  const ctx = { role: 'patient', pathname: '/patient', language: 'en-IN' }
+  const docs = resolveUiVoiceRequest('मेरा डॉक्यूमेंट किधर है', ctx)
+  assert.equal(docs.route, '/patient/documents')
+  assert.match(docs.answer, /[\u0900-\u097F]/)
+  assert.equal(resolveUiVoiceRequest('लैब ट्रेंड्स कहाँ है', ctx).route, '/patient/trends')
+  assert.equal(resolveUiVoiceRequest('मेरा इतिहास दिखाओ', ctx).route, '/patient/history')
+  assert.equal(resolveUiVoiceRequest('mera document kidhar hai', ctx).route, '/patient/documents')
+  assert.equal(resolveUiVoiceRequest('प्रोफ़ाइल खोलो', ctx).route, '/patient/profile')
+})
+
+test('Telugu UI questions find the matching page and answer in Telugu', () => {
+  const ctx = { role: 'patient', pathname: '/patient', language: 'en-IN' }
+  const docs = resolveUiVoiceRequest('నా డాక్యుమెంట్ ఎక్కడ ఉంది', ctx)
+  assert.equal(docs.route, '/patient/documents')
+  assert.match(docs.answer, /[\u0C00-\u0C7F]/)
+  assert.equal(resolveUiVoiceRequest('ల్యాబ్ ట్రెండ్స్ చూపించు', ctx).route, '/patient/trends')
+  assert.equal(resolveUiVoiceRequest('naa document ekkada undi', ctx).route, '/patient/documents')
+  assert.equal(resolveUiVoiceRequest('నా చరిత్ర తెరువు', ctx).route, '/patient/history')
+})
+
+test('voice language is detected from Devanagari or Telugu script', () => {
+  assert.equal(detectVoiceLanguage('मेरा डॉक्यूमेंट किधर है'), 'hi-IN')
+  assert.equal(detectVoiceLanguage('నా డాక్యుమెంట్ ఎక్కడ ఉంది'), 'te-IN')
+  assert.equal(detectVoiceLanguage('where is my document'), null)
+  assert.equal(resolveVoiceLanguage('kidhar hai', 'te-IN'), 'te-IN')
+  assert.equal(resolveVoiceLanguage('मेरा दस्तावेज़', 'en-IN'), 'hi-IN')
+})
+
+test('body-part questions target the 3D anatomy in English, Hindi, and Telugu', () => {
+  assert.equal(detectBodyPartRequest('where is my left hand').englishName, 'left hand')
+  assert.equal(detectBodyPartRequest('show my left knee').part, 'knee')
+  const hi = detectBodyPartRequest('मेरा बायां हाथ कहाँ है')
+  assert.equal(hi.englishName, 'left hand')
+  assert.equal(hi.language, 'hi-IN')
+  const te = detectBodyPartRequest('నా ఎడమ చేయి ఎక్కడ ఉంది')
+  assert.equal(te.englishName, 'left hand')
+  assert.equal(te.language, 'te-IN')
+  assert.equal(detectBodyPartRequest('left hand pain'), null)
+  assert.equal(detectBodyPartRequest('diabetes'), null)
+})

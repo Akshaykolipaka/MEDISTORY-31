@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Activity,
@@ -185,6 +185,22 @@ export function TimelineAnatomySync({
     setActiveFinding(null)
     setRegionHighlightActive(false)
   }
+
+  // Voice assistant body-part requests ("where is my left hand") highlight that part on the 3D model.
+  useEffect(() => {
+    const onVoiceBodyPart = (event) => {
+      const name = event?.detail?.name
+      if (!name) return
+      setSelectedDocumentId(null)
+      setRegionHighlightActive(false)
+      setActiveFinding({ name, laterality: event.detail.side || undefined, category: 'voice_body_part' })
+      setRegionSelectionTick((t) => t + 1)
+      setLayer('all')
+      stageRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    }
+    window.addEventListener('medistory:voice-body-part', onVoiceBodyPart)
+    return () => window.removeEventListener('medistory:voice-body-part', onVoiceBodyPart)
+  }, [])
 
   const handleYearChange = (nextYear) => {
     setSelectedYear(nextYear)

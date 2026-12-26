@@ -105,6 +105,20 @@ class VoiceQuerySchema(BaseModel):
     uncertainty_statement: str = ""
 
 
+def detect_script_language(text: str) -> Optional[str]:
+    """Hindi (Devanagari) or Telugu script detection; None for Latin/romanized text."""
+    raw = str(text or "")
+    if re.search(r"[\u0900-\u097F]", raw):
+        return "hi-IN"
+    if re.search(r"[\u0C00-\u0C7F]", raw):
+        return "te-IN"
+    return None
+
+
+def resolve_request_language(text: str, language: str) -> str:
+    """Prefer the script of the user's words over the selected language."""
+    return detect_script_language(text) or normalize_language(language)
+
 def normalize_language(language: Optional[str]) -> str:
     raw = (language or "en-IN").strip()
     aliases = {
@@ -632,6 +646,55 @@ _SPOKEN_BOILERPLATE = re.compile(
 )
 
 
+_LOCALIZED_PHRASES = {
+    "hi-IN": {
+        "Documented Condition: ": "दर्ज स्थिति: ",
+        "Documented conditions: ": "दर्ज स्थितियाँ: ",
+        "Medication-Indicated Context": "दवा से संकेतित संदर्भ",
+        "no written diagnosis on file": "रिकॉर्ड में लिखित निदान नहीं",
+        "not a confirmed diagnosis": "पुष्ट निदान नहीं",
+        "Matching tablets: ": "मिलती दवाइयाँ: ",
+        "Same-salt duplicate brands: ": "एक ही साल्ट के डुप्लिकेट ब्रांड: ",
+        "Latest documented medications: ": "नवीनतम दर्ज दवाइयाँ: ",
+        "Documented medications: ": "दर्ज दवाइयाँ: ",
+        "Recent dose changes: ": "हाल के खुराक बदलाव: ",
+        "No matching tablets or records were found in this patient's stored history.": "इस मरीज़ के संग्रहीत इतिहास में कोई मिलती दवा या रिकॉर्ड नहीं मिला।",
+        "The uploaded records do not contain verified evidence to answer this question.": "अपलोड किए गए रिकॉर्ड में इस सवाल का सत्यापित प्रमाण नहीं है।",
+        "The uploaded records do not contain an explicitly written documented condition for this question.": "अपलोड किए गए रिकॉर्ड में इस सवाल के लिए स्पष्ट रूप से लिखी स्थिति नहीं है।",
+        "This is a stored-record lookup, not a diagnosis.": "",
+        "This is a stored-record summary, not a diagnosis.": "",
+    },
+    "te-IN": {
+        "Documented Condition: ": "నమోదైన పరిస్థితి: ",
+        "Documented conditions: ": "నమోదైన పరిస్థితులు: ",
+        "Medication-Indicated Context": "మందుల ఆధారిత సందర్భం",
+        "no written diagnosis on file": "రికార్డులో రాతపూర్వక నిర్ధారణ లేదు",
+        "not a confirmed diagnosis": "నిర్ధారించిన నిర్ధారణ కాదు",
+        "Matching tablets: ": "సరిపోలిన మందులు: ",
+        "Same-salt duplicate brands: ": "ఒకే సాల్ట్ డూప్లికేట్ బ్రాండ్లు: ",
+        "Latest documented medications: ": "తాజా నమోదైన మందులు: ",
+        "Documented medications: ": "నమోదైన మందులు: ",
+        "Recent dose changes: ": "ఇటీవలి మోతాదు మార్పులు: ",
+        "No matching tablets or records were found in this patient's stored history.": "ఈ రోగి నిల్వ చేసిన చరిత్రలో సరిపోలిన మందులు లేదా రికార్డులు కనబడలేదు.",
+        "The uploaded records do not contain verified evidence to answer this question.": "అప్‌లోడ్ చేసిన రికార్డులలో ఈ ప్రశ్నకు ధృవీకరించిన ఆధారం లేదు.",
+        "The uploaded records do not contain an explicitly written documented condition for this question.": "అప్‌లోడ్ చేసిన రికార్డులలో ఈ ప్రశ్నకు స్పష్టంగా రాసిన పరిస్థితి లేదు.",
+        "This is a stored-record lookup, not a diagnosis.": "",
+        "This is a stored-record summary, not a diagnosis.": "",
+    },
+}
+
+
+def localize_answer_text(text: str, language: str) -> str:
+    """Translate fixed English record-lookup phrases into Hindi or Telugu answers."""
+    table = _LOCALIZED_PHRASES.get(language)
+    out = str(text or "")
+    if not table:
+        return out
+    for english, localized in table.items():
+        out = out.replace(english, localized)
+    return " ".join(out.split())
+
+
 def brief_spoken_text(text: str, query_text: str = "", max_sentences: int = 2) -> str:
     """Keep spoken voice replies to 1-2 short sentences unless the caller asks for details."""
     clean = " ".join(str(text or "").split())
@@ -1083,7 +1146,7 @@ def answer_voice_query(
     caller_name: str = "",
     use_gemini: bool = True,
 ) -> dict:
-    language = normalize_language(language)
+    language = resolve_request_language(query_text, language)
     snapshot = load_patient_clinical_snapshot(patient_id)
     facts = snapshot.get("facts") or []
     correction = correct_stt_drug_names(query_text, facts)
@@ -1119,8 +1182,8 @@ def answer_voice_query(
             "stt_corrections": correction["corrections"],
             "action": action["action"],
             "target_language": action.get("target_language"),
-            "answer_text": answer_text,
-            "spoken_text": brief_spoken_text(answer_text, query_text),
+            "answer_text": localize_answer_text(answer_text, language),
+            "spoken_text": brief_spoken_text(localize_answer_text(answer_text, language), query_text),
             "cited_fact_ids": cited,
             "citations": _citations_for_ids(patient_id, cited, facts),
             "documented_conditions": engine["documented_conditions"],
@@ -1161,7 +1224,7 @@ def answer_voice_query(
             answer_text = (parsed.answer_text or "").strip()
             if answer_text and (valid_ids or "do not contain" in answer_text.lower()):
                 llm_result = {
-                    "answer_text": answer_text,
+                    "answer_text": localize_answer_text(answer_text, language),
                     "cited_fact_ids": valid_ids,
                     "uncertainty_statement": parsed.uncertainty_statement or DISCLAIMER,
                     "fallback": False,
@@ -1193,8 +1256,8 @@ def answer_voice_query(
         "corrected_query": corrected_query,
         "stt_corrections": correction["corrections"],
         "action": None,
-        "answer_text": result["answer_text"],
-        "spoken_text": brief_spoken_text(result["answer_text"], query_text),
+        "answer_text": localize_answer_text(result["answer_text"], language),
+        "spoken_text": brief_spoken_text(localize_answer_text(result["answer_text"], language), query_text),
         "cited_fact_ids": cited,
         "citations": _citations_for_ids(patient_id, cited, facts),
         "documented_conditions": engine["documented_conditions"],
@@ -1336,6 +1399,13 @@ def _elevenlabs_tts(text: str, language: str) -> Optional[bytes]:
             response.status_code,
             _elevenlabs_error_detail(response),
         )
+        if response.status_code in (401, 402, 403):
+            # Auth, plan, or quota restriction: retrying other models will fail the same way.
+            logger.warning(
+                "ElevenLabs TTS stopping retries after HTTP %s for voice %s; falling back to edge-tts",
+                response.status_code, voice_id,
+            )
+            return None
     logger.warning("ElevenLabs TTS failed on all attempts for voice %s; falling back to edge-tts", voice_id)
     return None
 
@@ -1394,7 +1464,7 @@ def _gtts_bytes(text: str, language: str) -> Optional[bytes]:
 
 def synthesize_tts(text: str, language: str) -> dict:
     """Return audio bytes or a browser fallback payload."""
-    language = normalize_language(language)
+    language = resolve_request_language(text, language)
     clean = (text or "").strip()
     if not clean:
         raise AppError(422, "EMPTY_TEXT", "Text is required for speech synthesis")

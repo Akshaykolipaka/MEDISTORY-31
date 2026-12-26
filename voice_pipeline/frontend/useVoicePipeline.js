@@ -25,6 +25,11 @@ export function useVoicePipeline({
   const [answer, setAnswer] = useState('')
   const [busy, setBusy] = useState(false)
   const [playback, setPlayback] = useState('idle')
+  // Language actually spoken/queried: the UI selection, overridden per utterance when the
+  // user speaks Hindi or Telugu while the dropdown is still on English.
+  const languageRef = useRef(language)
+  languageRef.current = language
+  const speechLanguageRef = useRef(null)
   const abortRef = useRef(null)
   const audioRef = useRef(null)
   const queueRef = useRef([])
@@ -95,7 +100,7 @@ export function useVoicePipeline({
         if (result?.kind === 'audio' && result.blob) {
           await playBlob(result.blob, generation)
         } else {
-          await speakWithBrowserFemaleVoice(item.text, language)
+          await speakWithBrowserFemaleVoice(item.text, speechLanguageRef.current || languageRef.current)
         }
       }
       if (generation === generationRef.current) setPlayback('idle')
@@ -106,7 +111,7 @@ export function useVoicePipeline({
   const enqueueSentence = useCallback(
     (text, signal) => {
       const promise = apiAudioRequest
-        ? apiAudioRequest('/api/voice/tts', { text, language }, { signal })
+        ? apiAudioRequest('/api/voice/tts', { text, language: speechLanguageRef.current || languageRef.current }, { signal })
         : Promise.resolve({ kind: 'unavailable' })
       queueRef.current.push({ text, promise })
     },
@@ -142,7 +147,9 @@ export function useVoicePipeline({
   )
 
   const askStream = useCallback(
-    async (query, { signal, onSentence, onDone } = {}) => {
+    async (query, { signal, onSentence, onDone, language: queryLanguage } = {}) => {
+      const language = queryLanguage || languageRef.current
+      speechLanguageRef.current = queryLanguage || null
       if (!patientId) return null
       const q = String(query || '').trim()
       if (!q) return null
@@ -212,7 +219,8 @@ export function useVoicePipeline({
   )
 
   const speak = useCallback(
-    async (text) => {
+    async (text, { language: spokenLanguage } = {}) => {
+      speechLanguageRef.current = spokenLanguage || null
       const controller = bargeIn()
       await speakSentences(text, { signal: controller.signal })
     },

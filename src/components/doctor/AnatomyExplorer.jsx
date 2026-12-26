@@ -119,10 +119,24 @@ export function AnatomyExplorer({
   const [activeSubstructure, setActiveSubstructure] = useState(null)
   const [hoveredSubstructure, setHoveredSubstructure] = useState(null)
   const [activeFinding, setActiveFinding] = useState(null)
+
   // Clean by default: 3D highlights activate ONLY when the user clicks a body system,
   // substructure, finding card, or the optional "Highlight affected" toggle.
   const [regionHighlightActive, setRegionHighlightActive] = useState(false)
   const [regionSelectionTick, setRegionSelectionTick] = useState(0)
+
+  // Voice assistant body-part requests highlight that part on the 3D model.
+  useEffect(() => {
+    const onVoiceBodyPart = (event) => {
+      const name = event?.detail?.name
+      if (!name) return
+      setActiveFinding({ name, laterality: event.detail.side || undefined, category: 'voice_body_part' })
+      setRegionHighlightActive(false)
+      setRegionSelectionTick((t) => t + 1)
+    }
+    window.addEventListener('medistory:voice-body-part', onVoiceBodyPart)
+    return () => window.removeEventListener('medistory:voice-body-part', onVoiceBodyPart)
+  }, [])
   // Substructure chips stay collapsed on the default "All" layer and open automatically
   // once a specific layer (Muscles / Nerves / Skeleton / Organs) is selected.
   const [substructuresOpen, setSubstructuresOpen] = useState(false)
