@@ -98,6 +98,7 @@ import {
   documentReviewMeta,
   factsForDocument,
 } from './uploadReview.js'
+import { alreadyProcessed, shouldConfirmIdentity } from './processStatus.js'
 
 test('detectAnatomyGender prioritizes explicit sex from record', () => {
   assert.deepEqual(detectAnatomyGender({ sex: 'Female', full_name: 'Alex' }), {
@@ -1047,4 +1048,16 @@ test('timelineAnatomy selection filter supports month-level scrolling selections
   assert.deepEqual(day.periodFacts.map((f) => f.id), ['a'])
   const allSel = filterByPeriodAndRegion({ facts, documents: [], selection: { year: 'all', month: 'all', day: 'all' } })
   assert.equal(allSel.periodFacts.length, 3)
+})
+
+test('already processed reports skip re-analysis and identity warnings are recognized', () => {
+  assert.equal(alreadyProcessed({ processing_status: 'done' }), true)
+  assert.equal(alreadyProcessed({ processing_status: 'failed' }), false)
+  assert.equal(
+    shouldConfirmIdentity(
+      "Patient identity warning: document mentions 'Rohan', which differs from selected patient 'Akhil'. Confirm patient identity to proceed."
+    ),
+    true
+  )
+  assert.equal(shouldConfirmIdentity('Processing failed: TimeoutError'), false)
 })

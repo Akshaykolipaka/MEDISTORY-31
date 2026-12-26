@@ -194,9 +194,14 @@ def test_phase3_demo_extraction_recall_timeline_and_retry(phase3_context):
 
     fail_proc = client.post(f"/documents/{wrong_doc['id']}/process", headers=hdr)
     assert fail_proc.status_code == 200
-    assert fail_proc.json()["document"]["processing_status"] == "failed"
-    assert "identity" in fail_proc.json()["document"]["error_message"].lower()
+    # Identity mismatches stay visible as warnings, but the report is still analysed and stored.
+    assert fail_proc.json()["document"]["processing_status"] == "done"
+    assert "identity" in (fail_proc.json()["document"].get("error_message") or "").lower()
+    assert fail_proc.json()["facts_count"] >= 1
 
-    retry_proc = client.post(f"/documents/{wrong_doc['id']}/process?confirm_identity=true", headers=hdr)
+    retry_proc = client.post(
+        f"/documents/{wrong_doc['id']}/process?confirm_identity=true&force=true",
+        headers=hdr,
+    )
     assert retry_proc.status_code == 200
     assert retry_proc.json()["document"]["processing_status"] == "done"

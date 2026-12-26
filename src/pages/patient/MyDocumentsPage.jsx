@@ -3,6 +3,7 @@ import { AlertCircle, Camera, Clock, Download, Eye, FileText, RefreshCw, Sparkle
 import { AppShell } from '../../components/layout/AppShell'
 import { PATIENT_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
+import { processDocumentAndWait, shouldConfirmIdentity } from '../../lib/processDocument'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
@@ -112,7 +113,11 @@ export function MyDocumentsPage() {
         const docId = uploaded.document.id
         updateQueueRow(item.id, { status: 'extracting', message: 'Extracting clinical facts...' })
 
-        const procRes = await apiRequest(`/me/documents/${docId}/process`, { method: 'POST' })
+        const procRes = await processDocumentAndWait({
+          processPath: `/me/documents/${docId}/process`,
+          statusPath: `/me/documents/${docId}`,
+          existingDocument: uploaded.duplicate ? uploaded.document : null,
+        })
         if (procRes.document?.processing_status === 'failed') {
           updateQueueRow(item.id, {
             status: 'failed',
@@ -145,10 +150,12 @@ export function MyDocumentsPage() {
   const retryProcess = async (docId, confirmIdentity = false) => {
     try {
       toast.info('Re-processing document...')
-      const res = await apiRequest(
-        `/me/documents/${docId}/process?confirm_identity=${confirmIdentity ? 'true' : 'false'}`,
-        { method: 'POST' }
-      )
+      const res = await processDocumentAndWait({
+        processPath: `/me/documents/${docId}/process`,
+        statusPath: `/me/documents/${docId}`,
+        confirmIdentity,
+        force: true,
+      })
       if (res.document?.processing_status === 'failed') {
         toast.error(res.document.error_message || 'Processing failed')
       } else {
@@ -362,11 +369,11 @@ export function MyDocumentsPage() {
                     {d.processing_status !== 'done' && (
                       <button
                         type="button"
-                        onClick={() => retryProcess(d.id, d.error_message?.toLowerCase().includes('confirm_identity'))}
+                        onClick={() => retryProcess(d.id, shouldConfirmIdentity(d.error_message))}
                         className="btn-ios-soft w-full sm:w-auto px-3 sm:px-3.5 py-2 min-h-[40px] sm:min-h-[34px]"
                       >
                         <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                        {d.error_message?.toLowerCase().includes('confirm_identity') ? (
+                        {shouldConfirmIdentity(d.error_message) ? (
                           <>
                             <span className="sm:hidden">Confirm &amp; Extract</span>
                             <span className="hidden sm:inline">Confirm Identity &amp; Extract</span>

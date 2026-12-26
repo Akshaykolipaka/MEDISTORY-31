@@ -14,6 +14,7 @@ import {
 import { AppShell } from '../../components/layout/AppShell'
 import { DOCTOR_NAV } from '../../lib/nav'
 import { apiRequest } from '../../lib/api'
+import { processDocumentAndWait } from '../../lib/processDocument'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/States'
 import { DaylightWaveBackdrop } from '../../components/ui/DaylightAccents'
@@ -171,7 +172,11 @@ export function PatientDetailPage() {
         const docId = uploaded.document.id
         updateQueueRow(item.id, { status: 'extracting', message: 'Extracting & analysing...' })
 
-        const procRes = await apiRequest(`/documents/${docId}/process`, { method: 'POST' })
+        const procRes = await processDocumentAndWait({
+          processPath: `/documents/${docId}/process`,
+          statusPath: `/documents/${docId}`,
+          existingDocument: uploaded.duplicate ? uploaded.document : null,
+        })
         if (procRes.document?.processing_status === 'failed') {
           updateQueueRow(item.id, {
             status: 'failed',
@@ -204,10 +209,12 @@ export function PatientDetailPage() {
   const retryProcess = async (docId, confirmIdentity = false) => {
     try {
       toast.info('Re-processing document...')
-      const res = await apiRequest(
-        `/documents/${docId}/process?confirm_identity=${confirmIdentity ? 'true' : 'false'}`,
-        { method: 'POST' }
-      )
+      const res = await processDocumentAndWait({
+        processPath: `/documents/${docId}/process`,
+        statusPath: `/documents/${docId}`,
+        confirmIdentity,
+        force: true,
+      })
       if (res.document?.processing_status === 'failed') {
         toast.error(res.document.error_message || 'Processing failed')
       } else {

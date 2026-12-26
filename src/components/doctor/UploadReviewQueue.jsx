@@ -11,7 +11,7 @@ import { apiRequest } from '../../lib/api'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, LoadingSkeleton } from '../ui/States'
 import { CheckmarkDraw } from '../ui/CheckmarkDraw'
-import { DocumentErrorBanner } from '../ui/DocumentErrorBanner'
+import { DocumentErrorBanner, isIdentityWarning } from '../ui/DocumentErrorBanner'
 import {
   discrepanciesForDocument,
   documentReviewMeta,
@@ -186,13 +186,13 @@ export function UploadReviewQueue({
                     onClick={() =>
                       onRetryProcess?.(
                         selectedDoc.id,
-                        selectedDoc.error_message?.toLowerCase().includes('confirm_identity')
+                        isIdentityWarning(selectedDoc.error_message)
                       )
                     }
                     className="btn-ios-soft w-full sm:w-auto px-3 py-2 min-h-[40px] text-xs"
                   >
                     <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                    {selectedDoc.error_message?.toLowerCase().includes('confirm_identity')
+                    {isIdentityWarning(selectedDoc.error_message)
                       ? 'Confirm & Extract'
                       : 'Extract Facts'}
                   </button>

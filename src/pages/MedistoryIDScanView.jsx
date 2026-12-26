@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { apiRequest } from '../lib/api'
+import { processDocumentAndWait } from '../lib/processDocument'
 import { recordDoctorPatientView } from '../lib/doctorHistory'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -86,7 +87,11 @@ export function MedistoryIDScanView() {
         setUploadQueue((prev) =>
           prev.map((q) => (q.id === item.id ? { ...q, status: 'extracting', message: 'Extracting facts...' } : q))
         )
-        const proc = await apiRequest(`/documents/${docId}/process`, { method: 'POST' })
+        const proc = await processDocumentAndWait({
+          processPath: `/documents/${docId}/process`,
+          statusPath: `/documents/${docId}`,
+          existingDocument: up.duplicate ? up.document : null,
+        })
         if (proc.document?.processing_status === 'failed') {
           setUploadQueue((prev) =>
             prev.map((q) =>

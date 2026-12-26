@@ -24,6 +24,69 @@ def dossier_storage_path(patient_id: str) -> str:
     return f"{patient_id}/{DOSSIER_FILENAME}"
 
 
+def patient_data_version(sb, patient_id: str) -> Optional[int]:
+    try:
+        rows = sb.table("patients").select("data_version").eq("id", patient_id).limit(1).execute().data or []
+        if rows and rows[0].get("data_version") is not None:
+            return int(rows[0]["data_version"])
+    except Exception:
+        return None
+    return None
+
+
+def latest_cached_summary(sb, patient_id: str, kind: str, compare_key: str) -> Optional[dict]:
+    try:
+        rows = (
+            sb.table("patient_summaries")
+            .select("*")
+            .eq("patient_id", patient_id)
+            .eq("kind", kind)
+            .eq("compare_key", compare_key)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        return None
+    if not rows:
+        return None
+    rows.sort(key=lambda row: row.get("generated_at") or "", reverse=True)
+    return rows[0]
+
+
+def cached_summary_if_fresh(sb, patient_id: str, kind: str, compare_key: str) -> Optional[dict]:
+    """Return a stored summary when it was built for the patient's current data_version."""
+    version = patient_data_version(sb, patient_id)
+    if version is None:
+        return None
+    cached = latest_cached_summary(sb, patient_id, kind, compare_key)
+    if not cached:
+        return None
+    content = dict(cached.get("content") or {})
+    if content.get("data_version") == version:
+        return {**content, "cached": True, "generated_at": cached.get("generated_at")}
+    return None
+
+
+def invalidate_patient_summaries(sb, patient_id: str, *, keep_dossier: bool = False) -> None:
+    """Drop cached briefs (and optionally dossiers) so the next view cannot serve stale analysis."""
+    try:
+        query = sb.table("patient_summaries").delete().eq("patient_id", patient_id)
+        if keep_dossier:
+            query = query.neq("kind", DOSSIER_KIND)
+        query.execute()
+    except Exception:
+        try:
+            sb.table("patient_summaries").delete().eq("patient_id", patient_id).eq("kind", "brief").execute()
+        except Exception:
+            pass
+        if not keep_dossier:
+            try:
+                sb.table("patient_summaries").delete().eq("patient_id", patient_id).eq("kind", DOSSIER_KIND).execute()
+            except Exception:
+                pass
+
+
 def _upload_text_to_storage(sb, path: str, text_content: str) -> None:
     """Create or overwrite the patient's detailed_summary.txt inside Supabase Storage."""
     payload = text_content.encode("utf-8")
@@ -322,6 +385,13 @@ def build_and_store_patient_dossier(
     instead of re-summarizing every prior raw report. Pass force=True for a full rebuild.
     """
     sb = get_supabase_admin()
+    if not force:
+        fresh = cached_summary_if_fresh(sb, patient_id, DOSSIER_KIND, DOSSIER_COMPARE_KEY)
+        if fresh and (fresh.get("detailed_text") or "").strip():
+            if not _storage_file_exists(sb, patient_id):
+                _upload_text_to_storage(sb, dossier_storage_path(patient_id), fresh["detailed_text"])
+            return fresh
+
     pat_rows = sb.table("patients").select("*").eq("id", patient_id).limit(1).execute().data or []
     if not pat_rows:
         return {}
@@ -562,6 +632,7 @@ def build_and_store_patient_dossier(
         "open_conflicts_count": sum(1 for d in discrepancies if d.get("status") == "open"),
         "open_missing_count": sum(1 for m in missing if m.get("status") == "open"),
         "update_mode": "incremental_delta" if incremental and previous_narrative and new_document_id and not force else "full_rebuild",
+        "data_version": patient_data_version(sb, patient_id),
     }
 
     sb.table("patient_summaries").delete().eq("patient_id", patient_id).eq("kind", DOSSIER_KIND).execute()

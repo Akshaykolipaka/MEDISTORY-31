@@ -18,7 +18,7 @@ from app.core.verification import (
     normalize_verification_status,
 )
 from app.routers.chat import ChatQueryRequest, get_conversation_history
-from app.routers.documents import store_patient_pdf
+from app.routers.documents import document_status_payload, store_patient_pdf
 from app.routers.share import build_emergency_passport_data
 from app.services.chat_service import ask_patient_chat
 from app.services.pdf_pipeline import process_document_sync
@@ -349,12 +349,27 @@ async def upload_my_document(
     return JSONResponse({"document": doc_row, "duplicate": bool(doc_row.get("duplicate"))}, status_code=status)
 
 
+@router.get("/documents/{document_id}")
+def get_my_document_status(
+    document_id: str,
+    user: AuthenticatedUser = Depends(require_role("patient")),
+):
+    did = validate_uuid(document_id, "document_id")
+    patient = resolve_self_patient(user)
+    sb = get_supabase_admin()
+    payload = document_status_payload(sb, did)
+    if payload["document"].get("patient_id") != patient["id"]:
+        raise AppError(404, "DOCUMENT_NOT_FOUND", "Document not found")
+    return payload
+
+
 @router.post("/documents/{document_id}/process")
 def process_my_document(
     document_id: str,
     background_tasks: BackgroundTasks,
     confirm_identity: bool = Query(default=False),
     async_mode: bool = Query(default=False),
+    force: bool = Query(default=False),
     user: AuthenticatedUser = Depends(require_role("patient")),
 ):
     """Extract clinical timeline facts from a patient's own uploaded PDF."""
@@ -363,7 +378,7 @@ def process_my_document(
     sb = get_supabase_admin()
     doc_resp = (
         sb.table("medical_documents")
-        .select("id, patient_id")
+        .select("id, patient_id, processing_status")
         .eq("id", did)
         .eq("patient_id", patient["id"])
         .limit(1)
@@ -372,8 +387,10 @@ def process_my_document(
     if not doc_resp.data:
         raise AppError(404, "DOCUMENT_NOT_FOUND", "Document not found")
 
-    enforce_ai_user_limit(user.id)
-    if async_mode:
+    already_done = doc_resp.data[0].get("processing_status") == "done" and not force
+    if not already_done:
+        enforce_ai_user_limit(user.id)
+    if async_mode and not already_done:
         sb.table("medical_documents").update({"processing_status": "extracting", "error_message": None}).eq(
             "id", did
         ).execute()
@@ -382,6 +399,7 @@ def process_my_document(
             document_id=did,
             actor_id=user.id,
             confirm_identity=confirm_identity,
+            force=force,
         )
         return JSONResponse(
             {"status": "accepted", "document_id": did, "processing_status": "extracting"},
@@ -391,6 +409,7 @@ def process_my_document(
         document_id=did,
         actor_id=user.id,
         confirm_identity=confirm_identity,
+        force=force,
     )
 
 

@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.5-flash"
     GEMINI_FALLBACK_MODEL: str = "gemini-3.5-flash-lite"
     GEMINI_DAILY_LIMIT: int = 200
-    AI_USER_HOURLY_LIMIT: int = 20
+    AI_USER_HOURLY_LIMIT: int = 80
 
     ELEVENLABS_API_KEY: str = ""
     ELEVENLABS_VOICE_ID: str = "21m00Tcm4TlvDq8ikWAM"
