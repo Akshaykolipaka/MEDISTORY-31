@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, GoogleAuthProvider } from 'firebase/auth'
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth'
 
 const apiKey = (import.meta.env.VITE_FIREBASE_API_KEY || '').trim()
 const authDomain = (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim()
@@ -31,6 +36,10 @@ if (isFirebaseConfigured) {
   firebaseAuth = getAuth(firebaseApp)
   googleProvider = new GoogleAuthProvider()
   googleProvider.setCustomParameters({ prompt: 'select_account' })
+  googleProvider.addScope('email')
+  googleProvider.addScope('profile')
+  // Keep the session in local storage without blocking first paint on analytics.
+  setPersistence(firebaseAuth, browserLocalPersistence).catch(() => {})
 }
 
 export { firebaseApp, firebaseAuth, googleProvider }

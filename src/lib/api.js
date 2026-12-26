@@ -1,8 +1,6 @@
 import { firebaseAuth } from './firebase'
 import { supabase } from './supabase'
 
-export const DEMO_TOKEN_KEY = 'medistory_demo_token'
-
 const HOSTNAME = typeof window !== 'undefined' ? window.location.hostname : ''
 
 const IS_LOCAL_HOST = HOSTNAME === 'localhost' || HOSTNAME === '127.0.0.1'
@@ -18,6 +16,8 @@ const LOCAL_CANDIDATES = IS_PRIVATE_LAN
 
 const ENV_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 
+const IS_HOSTED = Boolean(HOSTNAME) && !IS_LOCAL_HOST && !IS_PRIVATE_LAN
+
 let warmStarted = false
 export function warmBackend() {
   if (warmStarted || IS_LOCAL_HOST || IS_PRIVATE_LAN || !ENV_BASE) return
@@ -26,10 +26,7 @@ export function warmBackend() {
   fetch(`${ENV_BASE}/health`, { method: 'GET', headers, mode: 'cors' }).catch(() => {})
 }
 
-let activeApiBase =
-  IS_LOCAL_HOST || IS_PRIVATE_LAN
-    ? LOCAL_CANDIDATES[0]
-    : ENV_BASE || LOCAL_CANDIDATES[0]
+let activeApiBase = IS_HOSTED ? ENV_BASE : LOCAL_CANDIDATES[0]
 
 export class ApiError extends Error {
   constructor(status, code, message, details = null) {
@@ -40,33 +37,48 @@ export class ApiError extends Error {
   }
 }
 
+function apiCandidates() {
+  if (IS_HOSTED) {
+    return ENV_BASE ? [ENV_BASE] : []
+  }
+  const candidates = [activeApiBase || LOCAL_CANDIDATES[0]]
+  for (const fallback of LOCAL_CANDIDATES) {
+    if (!candidates.includes(fallback)) candidates.push(fallback)
+  }
+  return candidates
+}
+
+async function resolveAccessToken(skipAuth, accessToken) {
+  if (skipAuth) return null
+  if (accessToken) return accessToken
+  if (firebaseAuth.currentUser) {
+    return firebaseAuth.currentUser.getIdToken()
+  }
+  const { data } = await supabase.auth.getSession()
+  return data?.session?.access_token || null
+}
+
 export async function apiRequest(
   path,
   { method = 'GET', body, isFormData = false, skipAuth = false, accessToken = null, signal } = {}
 ) {
   const headers = {}
-
-  if (!skipAuth) {
-    let token = accessToken
-    if (!token && firebaseAuth.currentUser) {
-      token = await firebaseAuth.currentUser.getIdToken()
-    }
-    if (!token) {
-      const { data } = await supabase.auth.getSession()
-      token = data?.session?.access_token
-    }
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
+  const token = await resolveAccessToken(skipAuth, accessToken)
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
   }
 
   if (body && !isFormData) {
     headers['Content-Type'] = 'application/json'
   }
 
-  const candidates = [activeApiBase]
-  for (const fallback of LOCAL_CANDIDATES) {
-    if (!candidates.includes(fallback)) candidates.push(fallback)
+  const candidates = apiCandidates()
+  if (!candidates.length) {
+    throw new ApiError(
+      0,
+      'API_BASE_MISSING',
+      'VITE_API_BASE_URL is not set for this hosted build. Point it at the Render API and rebuild.'
+    )
   }
 
   let response = null
@@ -86,9 +98,7 @@ export async function apiRequest(
         })
         const ct = res.headers.get('content-type') || ''
         const isProxyDown =
-          !IS_LOCAL_HOST &&
-          !IS_PRIVATE_LAN &&
-          !LOCAL_CANDIDATES.includes(base) &&
+          IS_HOSTED &&
           !ct.includes('application/json') &&
           [502, 503, 504, 530].includes(res.status)
         if (isProxyDown) {
@@ -118,7 +128,7 @@ export async function apiRequest(
       0,
       'NETWORK_ERROR',
       IS_LOCAL_HOST || IS_PRIVATE_LAN
-        ? 'Unable to reach Medistory backend on port 8000. Run Start-Backend.cmd on your PC.'
+        ? 'Unable to reach Medistory backend on port 8000. Start the FastAPI server locally.'
         : 'Unable to reach Medistory backend. If running on Render free tier, wait ~30 seconds for wake-up and try again.'
     )
   }
@@ -141,21 +151,14 @@ export async function apiRequest(
 
 async function authHeaders(json = true) {
   const headers = json ? { 'Content-Type': 'application/json' } : {}
-  let token = null
-  if (firebaseAuth.currentUser) {
-    token = await firebaseAuth.currentUser.getIdToken()
-  }
-  if (!token) {
-    const { data } = await supabase.auth.getSession()
-    token = data?.session?.access_token
-  }
+  const token = await resolveAccessToken(false, null)
   if (token) headers.Authorization = `Bearer ${token}`
   return headers
 }
 
 export async function apiAudioRequest(path, body, { signal } = {}) {
   const headers = await authHeaders(true)
-  const candidates = [activeApiBase, ...LOCAL_CANDIDATES.filter((base) => base !== activeApiBase)]
+  const candidates = apiCandidates()
   for (const base of candidates) {
     try {
       const res = await fetch(`${base}${path}`, {
@@ -173,7 +176,6 @@ export async function apiAudioRequest(path, body, { signal } = {}) {
       return { kind: 'json', payload: await res.json() }
     } catch (err) {
       if (err?.name === 'AbortError') throw err
-      // Try the next local/base candidate.
     }
   }
   return { kind: 'unavailable' }
@@ -181,7 +183,7 @@ export async function apiAudioRequest(path, body, { signal } = {}) {
 
 export async function apiStreamRequest(path, body, { signal, onEvent } = {}) {
   const headers = await authHeaders(true)
-  const candidates = [activeApiBase, ...LOCAL_CANDIDATES.filter((base) => base !== activeApiBase)]
+  const candidates = apiCandidates()
   let response = null
   for (const base of candidates) {
     try {

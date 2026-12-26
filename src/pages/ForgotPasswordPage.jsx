@@ -10,19 +10,38 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
   const toast = useToast()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setErrorMsg('')
     setSubmitting(true)
     try {
-      if (isFirebaseConfigured) {
-        await sendPasswordResetEmail(firebaseAuth, email.trim())
+      if (!isFirebaseConfigured) {
+        setErrorMsg('Firebase is not configured. Copy .env.example to .env and add VITE_FIREBASE_API_KEY.')
+        return
       }
+      await sendPasswordResetEmail(firebaseAuth, email.trim(), {
+        url: `${window.location.origin}/login`,
+        handleCodeInApp: false,
+      })
       setSent(true)
       toast.success('If the account exists, a reset link has been sent.')
     } catch (err) {
-      toast.error(err?.message || 'Unable to send reset email.')
+      const code = err?.code || ''
+      if (code === 'auth/invalid-email') {
+        setErrorMsg('Enter a valid email address.')
+      } else if (code === 'auth/too-many-requests') {
+        setErrorMsg('Too many reset attempts. Wait a moment and try again.')
+      } else if (code === 'auth/user-not-found') {
+        // Avoid account enumeration: show the same success state.
+        setSent(true)
+        toast.success('If the account exists, a reset link has been sent.')
+      } else {
+        setErrorMsg(err?.message || 'Unable to send reset email.')
+        toast.error('Unable to send reset email.')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -46,6 +65,15 @@ export function ForgotPasswordPage() {
           <p className="mt-1 text-sm text-muted-slate">
             Enter your account email to receive a password reset link.
           </p>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="mt-4 rounded-ios border border-alert-red/40 bg-alert-red/10 px-4 py-3 text-sm text-alert-red"
+            >
+              {errorMsg}
+            </div>
+          )}
 
           {sent ? (
             <div className="mt-6 rounded-ios border border-success-green/40 bg-sage/15 p-4 flex items-start gap-3">

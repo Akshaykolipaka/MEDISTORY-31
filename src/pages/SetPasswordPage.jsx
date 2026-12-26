@@ -1,6 +1,8 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Lock } from 'lucide-react'
+import { confirmPasswordReset } from 'firebase/auth'
+import { firebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -15,6 +17,8 @@ export function SetPasswordPage({ mode = 'reset' }) {
   const { refreshProfile } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const oobCode = useMemo(() => searchParams.get('oobCode') || '', [searchParams])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -30,6 +34,17 @@ export function SetPasswordPage({ mode = 'reset' }) {
 
     setSubmitting(true)
     try {
+      if (oobCode) {
+        if (!isFirebaseConfigured) {
+          setErrorMsg('Firebase is not configured. Copy .env.example to .env and add VITE_FIREBASE_API_KEY.')
+          return
+        }
+        await confirmPasswordReset(firebaseAuth, oobCode, password)
+        toast.success('Password updated successfully.')
+        navigate('/login', { replace: true })
+        return
+      }
+
       const { error } = await supabase.auth.updateUser({ password })
       if (error) {
         setErrorMsg(error.message)
@@ -38,6 +53,8 @@ export function SetPasswordPage({ mode = 'reset' }) {
       const me = await refreshProfile()
       toast.success('Password updated successfully.')
       navigate(me ? roleHomePath(me.role) : '/login', { replace: true })
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to update password.')
     } finally {
       setSubmitting(false)
     }

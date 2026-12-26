@@ -19,7 +19,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { firebaseAuth, googleProvider, isFirebaseConfigured } from '../../lib/firebase'
-import { DEMO_TOKEN_KEY, apiRequest } from '../../lib/api'
+import { apiRequest } from '../../lib/api'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { roleHomePath } from './ProtectedRoute'
@@ -71,11 +71,26 @@ function friendlyFirebaseError(err) {
   if (code === 'auth/weak-password') {
     return 'Password should be at least 6–8 characters.'
   }
-  if (code === 'auth/popup-closed-by-user') {
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Google sign-in popup was closed before completing.'
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'The Google sign-in popup was blocked. Allow popups for this site, or continue in the redirect flow.'
   }
   if (code === 'auth/unauthorized-domain') {
     return 'This domain is not authorized yet in Firebase Console → Authentication → Settings → Authorized domains.'
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'This sign-in method is disabled. Enable Email/Password and Google in Firebase Console → Authentication.'
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Enter a valid email address.'
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many attempts. Wait a moment and try again.'
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while contacting Firebase. Check your connection and try again.'
   }
   return err?.message || 'Authentication failed. Please try again.'
 }
@@ -236,27 +251,6 @@ export function RoleAuthPanel({
     setErrorMsg('')
   }
 
-  const handleDemoQuickSignIn = async (roleId) => {
-    const roleMeta = ROLE_OPTIONS.find((r) => r.id === roleId) || ROLE_OPTIONS[0]
-    setErrorMsg('')
-    setSubmitting(true)
-    try {
-      const res = await apiRequest('/auth/demo-login', {
-        method: 'POST',
-        skipAuth: true,
-        body: { role: roleId, email: roleMeta.demoEmail },
-      })
-      window.localStorage.setItem(DEMO_TOKEN_KEY, res.access_token)
-      const me = await refreshProfile(res.access_token)
-      toast.success(`Signed in as ${me?.role || roleId}.`)
-      navigate(safeRedirect || roleHomePath(me?.role || roleId), { replace: true })
-    } catch (err) {
-      setErrorMsg(err?.message || 'Demo sign-in failed.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     setErrorMsg('')
@@ -269,7 +263,7 @@ export function RoleAuthPanel({
     setSubmitting(true)
     try {
       if (!isFirebaseConfigured) {
-        setErrorMsg('Firebase is not configured. Copy frontend/.env.example to frontend/.env and add the VITE_FIREBASE_* values.')
+        setErrorMsg('Firebase is not configured. Copy .env.example to .env, add VITE_FIREBASE_API_KEY, and restart the Vite server.')
         return
       }
 
@@ -300,8 +294,7 @@ export function RoleAuthPanel({
       const me = await refreshProfile(token)
 
       if (!me) {
-        await signOut()
-        setErrorMsg('No profile found for this email yet. Switch to Sign up to create your account.')
+        setErrorMsg('Signed in, but the Medistory API did not return a profile yet. Retry once the backend is reachable.')
         return
       }
 
@@ -317,7 +310,14 @@ export function RoleAuthPanel({
       toast.success(`Signed in as ${me.role}.`)
       navigate(safeRedirect || roleHomePath(me.role), { replace: true })
     } catch (err) {
-      await signOut()
+      if (err?.status === 0) {
+        setErrorMsg(err.message)
+        toast.error('Backend unavailable.')
+        return
+      }
+      if (firebaseAuth.currentUser) {
+        await signOut()
+      }
       const msg = friendlyFirebaseError(err)
       setErrorMsg(msg)
       toast.error('Authentication failed.')
@@ -336,7 +336,7 @@ export function RoleAuthPanel({
     setGoogleLoading(true)
     try {
       if (!isFirebaseConfigured) {
-        setErrorMsg('Firebase is not configured. Copy frontend/.env.example to frontend/.env and add the VITE_FIREBASE_* values.')
+        setErrorMsg('Firebase is not configured. Copy .env.example to .env, add VITE_FIREBASE_API_KEY, and restart the Vite server.')
         return
       }
 
@@ -369,10 +369,27 @@ export function RoleAuthPanel({
       navigate(safeRedirect || roleHomePath(onboarded.role), { replace: true })
     } catch (err) {
       if (err?.code === 'auth/popup-blocked') {
-        await signInWithRedirect(firebaseAuth, googleProvider)
+        try {
+          await signInWithRedirect(firebaseAuth, googleProvider)
+          return
+        } catch (redirectErr) {
+          setErrorMsg(friendlyFirebaseError(redirectErr))
+          toast.error('Google sign-in failed.')
+          return
+        }
+      }
+      if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+        setErrorMsg(friendlyFirebaseError(err))
         return
       }
-      await signOut()
+      if (err?.status === 0) {
+        setErrorMsg(err.message)
+        toast.error('Backend unavailable.')
+        return
+      }
+      if (firebaseAuth.currentUser) {
+        await signOut()
+      }
       const msg = friendlyFirebaseError(err)
       setErrorMsg(msg)
       toast.error('Google sign-in failed.')
@@ -574,7 +591,7 @@ export function RoleAuthPanel({
                   <p className="text-xs text-[#535775] mt-0.5">
                     {isFirebaseConfigured
                       ? 'Authenticated with Firebase Auth'
-                      : 'Add Firebase keys in frontend/.env to sign in'}
+                      : 'Add VITE_FIREBASE_API_KEY in .env to sign in'}
                   </p>
                 </motion.div>
               </AnimatePresence>
@@ -790,13 +807,7 @@ export function RoleAuthPanel({
                     className="btn-ios-secondary w-full text-xs sm:text-sm"
                   >
                     <GoogleGLogo className="h-4 w-4 shrink-0" />
-                    <span>
-                      {googleLoading
-                        ? 'Connecting...'
-                        : isFirebaseConfigured
-                          ? 'Continue with Google'
-                          : 'Continue with Google'}
-                    </span>
+                    <span>{googleLoading ? 'Connecting...' : 'Continue with Google'}</span>
                   </motion.button>
                 </div>
               )}

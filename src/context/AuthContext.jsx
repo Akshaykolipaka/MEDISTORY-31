@@ -12,6 +12,8 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileError, setProfileError] = useState(null)
   const toast = useToast()
   const idleTimerRef = useRef(null)
   const inFlightRef = useRef({ token: null, promise: null })
@@ -22,18 +24,22 @@ export function AuthProvider({ children }) {
       return inFlightRef.current.promise
     }
 
+    setProfileLoading(true)
     const req = (async () => {
       try {
         const me = await apiRequest('/me', { accessToken })
         setProfile(me)
+        setProfileError(null)
         return me
-      } catch (_err) {
+      } catch (err) {
         setProfile(null)
+        setProfileError(err)
         return null
       } finally {
         if (inFlightRef.current.token === key) {
           inFlightRef.current = { token: null, promise: null }
         }
+        setProfileLoading(false)
       }
     })()
 
@@ -49,6 +55,8 @@ export function AuthProvider({ children }) {
       await Promise.allSettled(ops)
       setSession(null)
       setProfile(null)
+      setProfileError(null)
+      setProfileLoading(false)
       if (reason === 'idle') {
         toast.info('Signed out after 15 minutes of inactivity.')
       }
@@ -59,49 +67,61 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true
 
+    const applySignedOut = () => {
+      setSession(null)
+      setProfile(null)
+      setProfileError(null)
+      setProfileLoading(false)
+      setLoading(false)
+    }
+
     // Primary auth listener: Firebase Authentication (Email/Password & Google Sign-In)
     const unsubscribeFirebase = isFirebaseConfigured
       ? onAuthStateChanged(firebaseAuth, async (fbUser) => {
-      if (!active) return
-      if (fbUser) {
-        try {
-          const token = await fbUser.getIdToken()
           if (!active) return
-          setSession({ user: fbUser, access_token: token, provider: 'firebase' })
-          await loadBackendProfile(token)
-        } catch (_err) {
-          if (active) {
-            setSession(null)
-            setProfile(null)
+          if (fbUser) {
+            try {
+              const token = await fbUser.getIdToken()
+              if (!active) return
+              setSession({ user: fbUser, access_token: token, provider: 'firebase' })
+              // Unblock the UI as soon as Firebase has a session. Profile loads in the background.
+              setLoading(false)
+              void loadBackendProfile(token)
+            } catch (_err) {
+              if (active) applySignedOut()
+            }
+            return
           }
-        } finally {
-          if (active) setLoading(false)
-        }
-        return
-      }
 
-      // Fallback check for invite/reset flows still signed in via Supabase
-      try {
-        const { data } = await supabase.auth.getSession()
-        if (!active) return
-        const sbSession = data?.session || null
-        setSession(sbSession)
-        if (sbSession?.access_token) {
-          await loadBackendProfile(sbSession.access_token)
-        } else {
-          setProfile(null)
-        }
-      } finally {
-        if (active) setLoading(false)
-      }
-    })
+          // Fallback check for invite/reset flows still signed in via Supabase
+          try {
+            const { data } = await supabase.auth.getSession()
+            if (!active) return
+            const sbSession = data?.session || null
+            setSession(sbSession)
+            setLoading(false)
+            if (sbSession?.access_token) {
+              void loadBackendProfile(sbSession.access_token)
+            } else {
+              setProfile(null)
+              setProfileError(null)
+              setProfileLoading(false)
+            }
+          } catch (_err) {
+            if (active) applySignedOut()
+          }
+        })
       : (() => {
           supabase.auth.getSession().then(({ data }) => {
             if (!active) return
             const sbSession = data?.session || null
             setSession(sbSession)
-            if (!sbSession) setProfile(null)
             setLoading(false)
+            if (sbSession?.access_token) {
+              void loadBackendProfile(sbSession.access_token)
+            } else {
+              setProfile(null)
+            }
           })
           return () => {}
         })()
@@ -112,6 +132,7 @@ export function AuthProvider({ children }) {
       setSession(newSession)
       if (!newSession) {
         setProfile(null)
+        setProfileError(null)
       }
     })
 
@@ -147,6 +168,8 @@ export function AuthProvider({ children }) {
     session,
     profile,
     loading,
+    profileLoading,
+    profileError,
     refreshProfile: loadBackendProfile,
     signOut,
   }
