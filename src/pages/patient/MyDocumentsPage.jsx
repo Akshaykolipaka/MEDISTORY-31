@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
@@ -461,11 +462,11 @@ export function MyDocumentsPage() {
         )}
       </div>
 
-      {uploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" data-testid="upload-report-drawer">
+      {uploadOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto overscroll-contain px-4 pt-6 sm:pt-10 pb-8" data-testid="upload-report-drawer">
           <button
             type="button"
-            className="absolute inset-0 bg-[#11163A]/35 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#11163A]/35 backdrop-blur-sm"
             aria-label="Close upload drawer"
             onClick={() => !uploading && setUploadOpen(false)}
           />
@@ -552,7 +553,8 @@ export function MyDocumentsPage() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {viewerDocId && (

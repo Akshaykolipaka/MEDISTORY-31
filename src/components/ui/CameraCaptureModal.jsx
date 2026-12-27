@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Camera, Check, RotateCcw, SwitchCamera, Upload, X } from 'lucide-react'
 
@@ -167,12 +168,12 @@ export function CameraCaptureModal({
 
   if (!open) return null
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#11163A]/65 p-4 backdrop-blur-sm overscroll-contain"
+      className="no-print fixed inset-0 z-[90] flex items-center justify-center bg-[#11163A]/65 p-4 backdrop-blur-sm overscroll-contain"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.()
       }}
@@ -328,5 +329,7 @@ export function CameraCaptureModal({
         </div>
       </div>
     </div>
+  ,
+    document.body
   )
 }

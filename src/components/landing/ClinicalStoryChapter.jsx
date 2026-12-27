@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import gsap from 'gsap'
@@ -256,7 +257,7 @@ function CitationModal({ citation, onClose }) {
 
   if (!citation) return null
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -307,6 +308,8 @@ function CitationModal({ citation, onClose }) {
         </div>
       </div>
     </div>
+  ,
+    document.body
   )
 }
 

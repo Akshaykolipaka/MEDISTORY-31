@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import {
@@ -230,7 +231,7 @@ export function DocumentViewerModal({ documentId, initialPage = 1, bbox = null, 
     </div>
   )
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -420,5 +421,7 @@ export function DocumentViewerModal({ documentId, initialPage = 1, bbox = null, 
         )}
       </div>
     </div>
+  ,
+    document.body
   )
 }

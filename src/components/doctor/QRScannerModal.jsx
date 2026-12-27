@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import jsQR from 'jsqr'
@@ -231,7 +232,7 @@ export function QRScannerModal({ onClose }) {
     decodeFile(file)
   }
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#11163A]/55 backdrop-blur-sm p-4 overscroll-contain"
       role="dialog"
@@ -458,5 +459,7 @@ export function QRScannerModal({ onClose }) {
         </form>
       </div>
     </div>
+  ,
+    document.body
   )
 }

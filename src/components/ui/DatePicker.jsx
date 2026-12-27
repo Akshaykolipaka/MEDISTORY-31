@@ -146,7 +146,7 @@ export function DatePicker({
           ref={popRef}
           role="dialog"
           aria-label="Choose date"
-          className="fixed z-50 rounded-2xl border border-[#DDD7C5] bg-[#FCFBF6] p-3 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.28)] text-[#141748]"
+          className="fixed z-[10000] rounded-2xl border border-[#DDD7C5] bg-[#FCFBF6] p-3 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.28)] text-[#141748]"
           style={{ top: pos.top, left: pos.left, width: pos.width }}
         >
           <div className="flex items-center gap-1.5 mb-2.5">
