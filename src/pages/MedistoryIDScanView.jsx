@@ -33,13 +33,6 @@ import {
 import { DocumentViewerModal } from '../components/doctor/DocumentViewerModal'
 import { DoctorClinicalSuite } from '../components/doctor/DoctorClinicalSuite'
 
-const WEAKNESS_PROMPTS = [
-  'Give me a 5-minute summary of conditions, medicines, allergies, procedures & test results with exact document dates',
-  'Flag any drug interactions, disagreeing hospital records, or repeated tests needing clinician attention',
-  'Highlight every critical clinical detail from scattered discharge summaries and labs that must not be missed',
-  'Which entries across uploaded records have missing dates, unclear notes, or missing follow-ups?',
-]
-
 export function MedistoryIDScanView() {
   const { token } = useParams()
   const { profile, loading: authLoading } = useAuth()
@@ -419,7 +412,6 @@ export function MedistoryIDScanView() {
               refreshToken={scanRefreshKey}
               defaultTab="timeline"
               hideAttentionBanner
-              suggestedQuestionsOverride={WEAKNESS_PROMPTS}
               onOpenDocument={(docId, page, bbox, quoteText) =>
                 setViewer({ documentId: docId, page: page || 1, bbox, quoteText })
               }

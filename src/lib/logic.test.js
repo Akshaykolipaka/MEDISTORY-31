@@ -2040,3 +2040,59 @@ test('body-part questions target the 3D anatomy in English, Hindi, and Telugu', 
   assert.equal(detectBodyPartRequest('left hand pain'), null)
   assert.equal(detectBodyPartRequest('diabetes'), null)
 })
+
+import {
+  DOCTOR_SUGGESTED_QUESTIONS,
+  PATIENT_SUGGESTED_QUESTIONS,
+  getSuggestedQuestions,
+} from './suggestedQuestions.js'
+import { readFileSync as readSuggestedSource } from 'node:fs'
+
+test('AI assistant suggested questions are role-specific and aligned with the Medistory problem statement', () => {
+  assert.deepEqual(DOCTOR_SUGGESTED_QUESTIONS, [
+    "Give me a 5-minute clinical brief of this patient's history with source citations",
+    'Are there contradictions, duplicate therapies, or medication/allergy conflicts across records?',
+    'What missing history, overdue follow-ups, or documentation gaps should I clarify?',
+    'How have lab trends and abnormal values changed over time, with dates and sources?',
+    'Compare current vs. past medications and prescriptions across all uploaded documents',
+  ])
+  assert.deepEqual(PATIENT_SUGGESTED_QUESTIONS, [
+    'Summarize my medical history across all my uploaded reports with dates',
+    'What medications and dosages appear in my prescriptions over time?',
+    'Are there any conflicting records, allergy alerts, or missing details in my history?',
+    'How have my key lab results and vitals changed over time?',
+    'What key points should I share with my doctor in a 5-minute visit?',
+  ])
+
+  // Roles are differentiated cleanly.
+  assert.equal(getSuggestedQuestions('patient'), PATIENT_SUGGESTED_QUESTIONS)
+  assert.equal(getSuggestedQuestions('doctor'), DOCTOR_SUGGESTED_QUESTIONS)
+  assert.equal(getSuggestedQuestions(), DOCTOR_SUGGESTED_QUESTIONS)
+  for (const q of PATIENT_SUGGESTED_QUESTIONS) assert.ok(!DOCTOR_SUGGESTED_QUESTIONS.includes(q))
+
+  // Patient prompts speak in first person about their own records.
+  for (const q of PATIENT_SUGGESTED_QUESTIONS) assert.match(q, /\b(my|I)\b/)
+  for (const q of DOCTOR_SUGGESTED_QUESTIONS) assert.doesNotMatch(q, /\bmy\b/)
+
+  // Problem-statement coverage: 5-minute brief, citations/sources, conflicts, missing history, longitudinal trends.
+  const doctorText = DOCTOR_SUGGESTED_QUESTIONS.join(' ').toLowerCase()
+  for (const term of ['5-minute', 'citation', 'contradiction', 'conflict', 'missing history', 'over time', 'medication']) {
+    assert.ok(doctorText.includes(term), `doctor suggestions should cover ${term}`)
+  }
+  const patientText = PATIENT_SUGGESTED_QUESTIONS.join(' ').toLowerCase()
+  for (const term of ['5-minute', 'conflicting', 'missing', 'over time', 'medication']) {
+    assert.ok(patientText.includes(term), `patient suggestions should cover ${term}`)
+  }
+
+  // Never ask the assistant to diagnose or prescribe.
+  for (const q of [...DOCTOR_SUGGESTED_QUESTIONS, ...PATIENT_SUGGESTED_QUESTIONS]) {
+    assert.doesNotMatch(q, /diagnos|prescrib|what (medicine|drug|treatment) should|treat(ment)? me/i)
+    assert.ok(q.length <= 110, `suggestion should stay compact: ${q}`)
+  }
+
+  // ChatTab uses the shared role-aware lists, and the doctor scan view no longer overrides them.
+  const chatTab = readSuggestedSource(new URL('../components/doctor/ChatTab.jsx', import.meta.url), 'utf8')
+  assert.match(chatTab, /suggestedQuestionsOverride \|\| getSuggestedQuestions\(mode\)/)
+  const scanView = readSuggestedSource(new URL('../pages/MedistoryIDScanView.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(scanView, /WEAKNESS_PROMPTS|suggestedQuestionsOverride/)
+})

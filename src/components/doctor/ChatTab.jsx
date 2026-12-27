@@ -5,20 +5,9 @@ import { uniqueDocumentCitations } from '../../lib/citations'
 import { useToast } from '../../context/ToastContext'
 import { EmptyState, ErrorState, LoadingSkeleton } from '../ui/States'
 import { DaylightWaveBackdrop } from '../ui/DaylightAccents'
+import { getSuggestedQuestions } from '../../lib/suggestedQuestions'
 
-export const DOCTOR_SUGGESTED_QUESTIONS = [
-  'Give me a 5-minute summary of conditions, medicines, allergies, procedures & key test results with dates',
-  'What records across hospitals disagree, or show potential drug interactions and repeated tests?',
-  'Highlight critical details across discharge summaries, lab reports, and prescriptions that must not be missed',
-  'Which documented entries have missing dates, unclear notes, or missing follow-up records?',
-]
-
-export const PATIENT_SUGGESTED_QUESTIONS = [
-  'Build a timeline of my conditions, medicines, allergies, procedures & key test results with dates',
-  'Do any prescriptions or reports across different hospitals show repeated tests or interactions needing attention?',
-  'Summarize my scattered discharge summaries, lab reports & prescriptions with exact source links for a 5-minute visit',
-  'Which records in my files have missing dates, conflicting information, or unclear entries?',
-]
+export { DOCTOR_SUGGESTED_QUESTIONS, PATIENT_SUGGESTED_QUESTIONS } from '../../lib/suggestedQuestions'
 
 export function ChatTab({
   patientId,
@@ -31,7 +20,7 @@ export function ChatTab({
 }) {
   const basePath = apiPrefix || `/patients/${patientId}`
   const suggestedQuestions =
-    suggestedQuestionsOverride || (mode === 'patient' ? PATIENT_SUGGESTED_QUESTIONS : DOCTOR_SUGGESTED_QUESTIONS)
+    suggestedQuestionsOverride || getSuggestedQuestions(mode)
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
   const [question, setQuestion] = useState('')
@@ -124,7 +113,8 @@ export function ChatTab({
   return (
     <div className="space-y-4 min-w-0 max-w-full">
       {messages.length === 0 && (
-      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 space-y-3 min-w-0" data-testid="chat-suggested-topics">
+      <section className="daylight-lavender-card relative overflow-hidden p-4 sm:p-5 space-y-3 min-w-0" data-testid="chat-suggested-topics"
+        data-role={mode === 'patient' ? 'patient' : 'doctor'}>
         <DaylightWaveBackdrop variant="lavender" />
         <div className="relative z-10 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-secondary-navy">
           <Sparkles className="h-4 w-4 text-[#1525A8]" />
